@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#090d16" />
+  <meta name="theme-color" content="#181c22" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>KRD Turbo: Gece Otoyolu — Online Kapışma</title>
+  <title>KRD Drift Online — Pist &amp; Tandem Kapışma</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.3/dist/mqtt.min.js" defer></script>
   <script src="audio.js" defer></script>
@@ -25,246 +25,207 @@
             <span id="hudSpeed">0</span>
             <small>KM/S</small>
           </div>
-          <div class="hud-pill hud-zone" id="hudZone">E-5 GECE</div>
+          <div class="hud-pill hud-track" id="hudTrack">KRD PİST</div>
         </div>
         <div class="hud-center">
           <div class="hud-score-wrap">
-            <span class="hud-label" id="hudDistLabel">MESAFE</span>
-            <span class="hud-val" id="hudDist">0 m</span>
+            <span class="hud-label" id="hudTimerLabel">SÜRE</span>
+            <span class="hud-val" id="hudTimer">60.0</span>
           </div>
           <div class="hud-score-wrap">
-            <span class="hud-label">SKOR</span>
+            <span class="hud-label">DRİFT SKOR</span>
             <span class="hud-val" id="hudScore">0</span>
           </div>
         </div>
         <div class="hud-right">
-          <div class="hud-lives" id="hudLives"></div>
           <button id="btnHudMute" class="icon-btn" title="Ses">🔊</button>
           <button id="btnHudExit" class="icon-btn" title="Çıkış">✕</button>
         </div>
       </div>
 
       <div class="hud-sub">
-        <div id="hudCombo" class="combo-badge hidden">×2 MAKAS</div>
-        <div id="hudSlipstream" class="slip-badge hidden">💨 RÜZGAR TÜNELİ</div>
-        <div id="hudOppDelta" class="opp-delta hidden">RAKİP +0m ▲</div>
+        <div id="hudDriftLive" class="drift-badge hidden">
+          <span id="hudDriftPts">+0</span>
+          <span id="hudDriftMult" class="drift-mult">×1</span>
+        </div>
+        <div id="hudOppBar" class="opp-bar hidden">
+          <span id="hudOppText">KARDEŞ: 0</span>
+        </div>
       </div>
 
-      <!-- ONLINE VERTICAL PROGRESS BAR -->
-      <div id="raceBar" class="race-bar hidden">
-        <div class="race-bar-flag">🏁</div>
-        <div class="race-bar-track">
-          <div id="raceMarkerOpp" class="race-marker race-marker-opp" title="Rakip"></div>
-          <div id="raceMarkerMe" class="race-marker race-marker-me" title="Sen"></div>
-        </div>
-        <div class="race-bar-label" id="raceBarLabel">3 KM</div>
+      <!-- ONLINE EMOTE BAR -->
+      <div id="emoteBar" class="emote-bar hidden">
+        <button class="emote-btn" data-emote="💨">💨</button>
+        <button class="emote-btn" data-emote="🔥">🔥</button>
+        <button class="emote-btn" data-emote="😎">😎</button>
       </div>
 
       <!-- BOTTOM CONTROLS -->
       <div class="hud-bottom">
-        <button id="btnHorn" class="action-btn horn-btn hidden" aria-label="Korna">
-          <span class="action-icon">📯</span>
-          <span class="action-text">KORNA</span>
-        </button>
-        <div id="steerHint" class="steer-hint">Parmağınla sürükle · ◀ ▶ / A D</div>
-        <button id="btnNitro" class="action-btn nitro-btn" aria-label="Nitro">
-          <div class="nitro-fill" id="nitroFill"></div>
-          <span class="action-icon">🔥</span>
-          <span class="action-text">NİTRO</span>
-        </button>
+        <div class="steer-cluster" id="steerCluster">
+          <button id="btnSteerLeft" class="ctrl-btn steer-btn" aria-label="Sola Dön">◀</button>
+          <button id="btnSteerRight" class="ctrl-btn steer-btn" aria-label="Sağa Dön">▶</button>
+        </div>
+
+        <div class="action-cluster">
+          <button id="btnHorn" class="ctrl-btn horn-btn hidden" aria-label="Korna">📣</button>
+          <button id="btnNitro" class="ctrl-btn nitro-btn" aria-label="Nitro">
+            <span class="ctrl-title">NİTRO</span>
+            <span class="nitro-bar-wrap"><span id="nitroBarFill" class="nitro-bar-fill"></span></span>
+          </button>
+          <button id="btnDrift" class="ctrl-btn drift-btn" aria-label="Drift El Freni">
+            <span class="ctrl-title">DRİFT</span>
+            <span class="ctrl-sub">EL FRENİ</span>
+          </button>
+        </div>
       </div>
     </div>
 
     <!-- COUNTDOWN OVERLAY -->
     <div id="countdownOverlay" class="countdown-overlay hidden">
-      <div id="countdownText" class="countdown-text">3</div>
+      <div id="countdownNum" class="countdown-num">3</div>
+      <div id="countdownSub" class="countdown-sub">HAZIRLAN</div>
     </div>
 
-    <!-- MAIN MENU OVERLAY -->
+    <!-- MENU OVERLAY -->
     <div id="menuOverlay" class="overlay">
       <div class="panel menu-panel">
-        <div class="brand-row">
-          <span class="byc-badge">by BYC</span>
-          <button id="btnMenuMute" class="icon-btn" title="Ses">🔊</button>
-        </div>
-        <h1 class="game-title">KRD TURBO</h1>
-        <p class="game-subtitle">GECE OTOYOLU · ONLINE KAPIŞMA</p>
-
-        <div class="profile-row">
-          <label class="field-label" for="playerNameInput">SÜRÜCÜ ADI</label>
-          <input id="playerNameInput" class="text-input" type="text" maxlength="14" placeholder="Adını yaz..." autocomplete="off" />
+        <div class="brand-header">
+          <div class="brand-badge">BY BYC · MATTE EDITION</div>
+          <h1>KRD DRİFT <span class="accent">ONLİNE</span></h1>
+          <p class="subtitle">Göz yormayan mat pistte tek başına veya kardeşinle yan yana tandem drift</p>
         </div>
 
-        <div class="stats-strip">
-          <div class="stat-chip">
-            <span class="stat-k">REKOR</span>
-            <span class="stat-v" id="menuBestScore">0</span>
-          </div>
-          <div class="stat-chip">
-            <span class="stat-k">ALTIN</span>
-            <span class="stat-v gold" id="menuCoins">100</span>
-          </div>
-          <div class="stat-chip">
-            <span class="stat-k">ARAÇ</span>
-            <span class="stat-v" id="menuCarName">Doblo Turbo</span>
-          </div>
+        <div class="form-row">
+          <label for="playerNameInput">Sürücü Adı</label>
+          <input id="playerNameInput" type="text" maxlength="14" placeholder="Batuhan" autocomplete="off" />
         </div>
+
+        <div class="section-label">Pist Seçimi</div>
+        <div id="trackGrid" class="track-grid"></div>
+
+        <div class="section-label">Oyun Modu</div>
+        <div class="mode-toggle" id="soloModeToggle">
+          <button class="mode-btn active" data-mode="timed">60sn Drift Kapışması</button>
+          <button class="mode-btn" data-mode="laps">3 Tur Drift Yarışı</button>
+        </div>
+
+        <div class="section-label">Garaj (4 Araç Açık)</div>
+        <div id="carGrid" class="car-grid"></div>
+
+        <div class="section-label">Mat / Metalik Boya</div>
+        <div id="colorGrid" class="color-grid"></div>
 
         <div class="menu-actions">
-          <button id="btnPlayOnline" class="btn btn-primary btn-lg">
-            <span>🏁</span> Kardeşimle Oyna (Online)
-          </button>
-          <button id="btnPlaySolo" class="btn btn-secondary btn-lg">
-            <span>⚡</span> Tek Kişilik Sürüş
-          </button>
-          <button id="btnOpenGarage" class="btn btn-ghost">
-            <span>🔧</span> Garaj, Renkler &amp; Yükseltmeler
-          </button>
+          <button id="btnPlaySolo" class="btn btn-secondary">Tek Kişilik Drift</button>
+          <button id="btnOpenOnline" class="btn btn-primary">Kardeşimle Oyna (Online)</button>
         </div>
 
-        <div class="mission-mini" id="menuMission"></div>
+        <div class="menu-footer">
+          <span>Mobil: ◀ ▶ yön + DRİFT · Masaüstü: A/D veya Oklar + Space + Shift</span>
+        </div>
       </div>
     </div>
 
-    <!-- ONLINE ENTRY / LOBBY OVERLAY -->
-    <div id="onlineOverlay" class="overlay hidden">
-      <div class="panel online-panel">
-        <div class="panel-header">
-          <button id="btnOnlineBack" class="btn-back">← Geri</button>
-          <h2>ONLINE KAPIŞMA</h2>
-          <div id="netStatusBadge" class="net-badge offline">Hazır</div>
+    <!-- ONLINE LOBBY OVERLAY -->
+    <div id="lobbyOverlay" class="overlay hidden">
+      <div class="panel lobby-panel">
+        <div class="panel-top">
+          <h2>Online Drift Odası</h2>
+          <button id="btnCloseLobby" class="icon-btn">✕</button>
         </div>
 
-        <!-- STEP 1: CREATE OR JOIN -->
-        <div id="onlineEntry">
-          <p class="hint-text">Oda kur, WhatsApp'tan linki kardeşine at; aynı otoyolda yan yana kapışın!</p>
-          <button id="btnCreateRoom" class="btn btn-primary btn-lg">
-            <span>➕</span> Yeni Oda Kur
-          </button>
-
-          <div class="divider"><span>VEYA KODLA KATIL</span></div>
-
+        <div id="lobbyChoice" class="lobby-choice">
+          <p class="lobby-hint">Oda kurup linki WhatsApp'tan kardeşine at, linke tıklayınca aynı pistte yan yana drift atın.</p>
+          <button id="btnCreateRoom" class="btn btn-primary btn-full">Oda Kur ve Link Al</button>
+          <div class="divider"><span>veya oda koduyla katıl</span></div>
           <div class="join-row">
-            <input id="roomCodeInput" class="text-input code-input" type="text" maxlength="6" placeholder="KOD (ör. KRD7)" autocomplete="off" />
-            <button id="btnJoinRoom" class="btn btn-accent">Katıl</button>
+            <input id="joinCodeInput" type="text" maxlength="6" placeholder="KOD (ör. KRD4)" autocomplete="off" />
+            <button id="btnJoinRoom" class="btn btn-secondary">Katıl</button>
           </div>
-          <div id="onlineError" class="error-text hidden"></div>
         </div>
 
-        <!-- STEP 2: ACTIVE ROOM LOBBY -->
-        <div id="onlineLobby" class="hidden">
-          <div class="room-banner">
+        <div id="lobbyRoom" class="lobby-room hidden">
+          <div class="room-code-card">
             <div>
-              <div class="room-banner-label">ODA KODU</div>
-              <div id="lobbyRoomCode" class="room-code-big">----</div>
+              <span class="room-code-label">ODA KODU</span>
+              <div id="roomCodeDisplay" class="room-code-val">----</div>
             </div>
-            <div class="share-btns">
-              <button id="btnShareLink" class="btn btn-primary btn-sm">📤 Linki Paylaş</button>
-              <button id="btnCopyLink" class="btn btn-secondary btn-sm">📋 Kopyala</button>
+            <div class="room-status-pill">
+              <span id="netStatusDot" class="status-dot"></span>
+              <span id="netStatusText">Bağlanıyor...</span>
             </div>
           </div>
 
-          <div class="mode-selector">
-            <button id="btnModeRace" class="mode-pill active" data-mode="race">🏁 3 KM Kapışma</button>
-            <button id="btnModeSurvival" class="mode-pill" data-mode="survival">🔥 Hayatta Kalma</button>
+          <div class="share-row">
+            <button id="btnShareLink" class="btn btn-primary">Linki Paylaş</button>
+            <button id="btnCopyLink" class="btn btn-secondary">Linki Kopyala</button>
           </div>
 
           <div class="players-grid">
-            <div class="player-card" id="pCardMe">
-              <div class="p-role">SEN</div>
-              <div class="p-name" id="pNameMe">Sürücü</div>
-              <div class="p-car" id="pCarMe">Doblo Turbo</div>
-              <div class="p-ready" id="pReadyMe">BEKLİYOR</div>
+            <div class="player-card" id="meCard">
+              <div class="player-role">SEN</div>
+              <div id="meCardName" class="player-name">-</div>
+              <div id="meCardCar" class="player-car">-</div>
             </div>
-            <div class="player-card waiting" id="pCardOpp">
-              <div class="p-role">RAKİP</div>
-              <div class="p-name" id="pNameOpp">Bekleniyor...</div>
-              <div class="p-car" id="pCarOpp">Linki paylaş</div>
-              <div class="p-ready" id="pReadyOpp">BAĞLANMADI</div>
+            <div class="player-card" id="oppCard">
+              <div class="player-role">KARDEŞİN</div>
+              <div id="oppCardName" class="player-name waiting">Bekleniyor...</div>
+              <div id="oppCardCar" class="player-car">Linki at, katılsın</div>
             </div>
           </div>
 
-          <div class="lobby-custom">
-            <div class="custom-label">ARAÇ SEÇİMİ (TÜMÜ AÇIK)</div>
-            <div id="lobbyCarPicker" class="car-picker-row"></div>
-            <div class="custom-label">BOYA RENGİ</div>
-            <div id="lobbyColorPicker" class="color-picker-row"></div>
+          <div id="hostSettings" class="host-settings">
+            <div class="section-label">Oda Modu</div>
+            <div class="mode-toggle" id="roomModeToggle">
+              <button class="mode-btn active" data-mode="timed">60sn Drift Kapışması</button>
+              <button class="mode-btn" data-mode="laps">3 Tur Drift Yarışı</button>
+            </div>
+            <div class="section-label">Pist</div>
+            <div id="roomTrackToggle" class="mode-toggle track-mini-toggle"></div>
+          </div>
+
+          <div id="guestSettingsInfo" class="guest-info hidden">
+            Oda ayarları: <strong id="guestRoomSummary">-</strong>
           </div>
 
           <div class="lobby-actions">
-            <button id="btnToggleReady" class="btn btn-secondary">✓ Hazırım</button>
-            <button id="btnStartOnline" class="btn btn-primary hidden" disabled>🚦 Yarışı Başlat</button>
+            <button id="btnStartOnline" class="btn btn-primary btn-full" disabled>Kardeşin Bekleniyor...</button>
+            <button id="btnLeaveRoom" class="btn btn-ghost btn-full">Odadan Ayrıl</button>
           </div>
-          <div id="lobbyWaitHint" class="hint-small"></div>
         </div>
       </div>
     </div>
 
-    <!-- GARAGE OVERLAY -->
-    <div id="garageOverlay" class="overlay hidden">
-      <div class="panel garage-panel">
-        <div class="panel-header">
-          <button id="btnGarageBack" class="btn-back">← Geri</button>
-          <h2>GARAJ &amp; RENKLER</h2>
-          <div class="coins-pill">🪙 <span id="garageCoins">0</span></div>
+    <!-- END-SCREEN VIDEO OVERLAY -->
+    <div id="videoOverlay" class="video-overlay hidden">
+      <div class="video-topbar">
+        <span class="video-tag">YARIŞ BİTTİ</span>
+        <div class="video-top-actions">
+          <button id="btnUnmuteVideo" class="video-btn hidden">🔊 Sesi Aç</button>
+          <button id="btnSkipVideo" class="video-btn">Geç ✕</button>
         </div>
-
-        <div class="section-title">BOYA RENGİ</div>
-        <div id="garageColorPicker" class="color-picker-row"></div>
-
-        <div class="section-title">ARAÇLAR (TEK KİŞİLİK)</div>
-        <div id="garageCarsList" class="garage-grid"></div>
-
-        <div class="section-title">YÜKSELTMELER</div>
-        <div id="garageUpgradesList" class="garage-grid"></div>
-
-        <div class="section-title">GÖREVLER</div>
-        <div id="garageMissionsList" class="missions-list"></div>
+      </div>
+      <div class="video-stage">
+        <video id="gameoverVideo" src="assets/gameover.mp4" playsinline webkit-playsinline preload="auto"></video>
+      </div>
+      <div class="video-progress-track">
+        <div id="videoProgressFill" class="video-progress-fill"></div>
       </div>
     </div>
 
-    <!-- FINISH / GAME OVER OVERLAY -->
+    <!-- RESULT OVERLAY -->
     <div id="resultOverlay" class="overlay hidden">
       <div class="panel result-panel">
-        <div id="resultBadge" class="result-badge">YARIŞ BİTTİ</div>
-        <h2 id="resultTitle" class="result-title">HARİKA SÜRÜŞ!</h2>
-        <p id="resultSubtitle" class="result-sub"></p>
+        <div id="resultBadge" class="result-badge">DRİFT TAMAMLANDI</div>
+        <h2 id="resultTitle">Harika Sürüş!</h2>
+        <p id="resultSub" class="result-sub"></p>
 
-        <!-- SOLO STATS -->
-        <div id="soloResultGrid" class="result-grid hidden">
-          <div class="res-box"><span class="res-k">SKOR</span><span class="res-v" id="resScore">0</span></div>
-          <div class="res-box"><span class="res-k">MESAFE</span><span class="res-v" id="resDist">0 m</span></div>
-          <div class="res-box"><span class="res-k">MAKS HIZ</span><span class="res-v" id="resMaxSpd">0</span></div>
-          <div class="res-box"><span class="res-k">MAKAS</span><span class="res-v" id="resMakas">0</span></div>
-          <div class="res-box"><span class="res-k">BÖLGE</span><span class="res-v" id="resZone">E-5</span></div>
-          <div class="res-box"><span class="res-k">ALTIN</span><span class="res-v gold" id="resCoins">+0</span></div>
-        </div>
-        <div id="resMissionsBox" class="res-missions hidden"></div>
-
-        <!-- ONLINE PODIUM -->
-        <div id="onlineResultGrid" class="podium-grid hidden">
-          <div class="podium-col" id="podMe">
-            <div class="pod-head" id="podNameMe">SEN</div>
-            <div class="pod-car" id="podCarMe">Doblo</div>
-            <div class="pod-stat"><span>Süre/Mesafe</span><strong id="podMainMe">-</strong></div>
-            <div class="pod-stat"><span>Maks Hız</span><strong id="podSpdMe">-</strong></div>
-            <div class="pod-stat"><span>Makas</span><strong id="podMakasMe">-</strong></div>
-            <div class="pod-stat"><span>Skor</span><strong id="podScoreMe">-</strong></div>
-          </div>
-          <div class="podium-col" id="podOpp">
-            <div class="pod-head" id="podNameOpp">RAKİP</div>
-            <div class="pod-car" id="podCarOpp">R34</div>
-            <div class="pod-stat"><span>Süre/Mesafe</span><strong id="podMainOpp">-</strong></div>
-            <div class="pod-stat"><span>Maks Hız</span><strong id="podSpdOpp">-</strong></div>
-            <div class="pod-stat"><span>Makas</span><strong id="podMakasOpp">-</strong></div>
-            <div class="pod-stat"><span>Skor</span><strong id="podScoreOpp">-</strong></div>
-          </div>
-        </div>
+        <div id="resultStats" class="result-stats"></div>
 
         <div class="result-actions">
-          <button id="btnResultPrimary" class="btn btn-primary btn-lg">🔁 Tekrar Sür</button>
-          <button id="btnResultSecondary" class="btn btn-secondary">🔧 Garaj</button>
-          <button id="btnResultMenu" class="btn btn-ghost">Ana Menü</button>
+          <button id="btnRematch" class="btn btn-primary">Tekrar Drift At</button>
+          <button id="btnBackMenu" class="btn btn-secondary">Ana Menü</button>
         </div>
       </div>
     </div>

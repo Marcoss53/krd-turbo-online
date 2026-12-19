@@ -1,2487 +1,2038 @@
-// KRD Turbo: Gece Otoyolu — Upgraded Online 2-Player Arcade Racer (by BYC)
-// ZERO BLUR: Crisp 3x DPR vector rendering, deterministic synced traffic, 4 İstanbul zones.
+// KRD Drift Online — Top-Down 2.5D Matte Drift Game (Solo + 2P Online via MQTT-WSS)
+// Eye-friendly twilight palette, ZERO blur, 3x DPR crisp vector rendering.
 
 (() => {
   "use strict";
 
-  // ===================== CONSTANTS =====================
-  const RACE_DIST_M = 3000; // 3 KM Kapışma
-  const PX_PER_METER = 14.5; // Visual scale for opponent & road scrolling
-  const LANE_COUNT = 4;
-
+  // ===================== CONFIG =====================
   const CARS = [
     {
       id: "doblo",
-      name: "Doblo Turbo",
-      tag: "KRD Servis Özel · Dengeli",
-      price: 0,
-      defaultColor: "white",
-      speedBonus: 0,
-      agilityBonus: 0,
-      nitroBonus: 0,
-      startShield: false,
-      w: 44,
-      h: 84,
+      name: "Doblo Turbo Drift",
+      tag: "Dengeli · Kolay Kontrol",
+      maxSpeed: 500,
+      accel: 430,
+      steerRate: 3.15,
+      driftGrip: 1.75,
+      nitroBoost: 150,
+      length: 50,
+      width: 26,
     },
     {
       id: "r34",
       name: "Skyline R34",
-      tag: "JDM Efsanesi · Keskin Makas",
-      price: 350,
-      defaultColor: "blue",
-      speedBonus: 0.07,
-      agilityBonus: 0.16,
-      nitroBonus: 0.1,
-      startShield: false,
-      w: 42,
-      h: 82,
+      tag: "Geniş Açı · Akıcı Drift",
+      maxSpeed: 535,
+      accel: 465,
+      steerRate: 3.35,
+      driftGrip: 1.55,
+      nitroBoost: 165,
+      length: 52,
+      width: 25,
     },
     {
       id: "gt3",
       name: "911 GT3 RS",
-      tag: "Pist Canavarı · Yüksek Nitro",
-      price: 800,
-      defaultColor: "orange",
-      speedBonus: 0.13,
-      agilityBonus: 0.22,
-      nitroBonus: 0.24,
-      startShield: false,
-      w: 44,
-      h: 80,
+      tag: "Keskin Viraj · Hızlı İvme",
+      maxSpeed: 550,
+      accel: 495,
+      steerRate: 3.5,
+      driftGrip: 1.65,
+      nitroBoost: 170,
+      length: 50,
+      width: 26,
     },
     {
-      id: "proto",
+      id: "f1",
       name: "KRD Proto F1",
-      tag: "Prototip · Kalkanla Başlar",
-      price: 1500,
-      defaultColor: "crimson",
-      speedBonus: 0.18,
-      agilityBonus: 0.28,
-      nitroBonus: 0.32,
-      startShield: true,
-      w: 42,
-      h: 88,
+      tag: "Yüksek Hız · Güçlü Nitro",
+      maxSpeed: 575,
+      accel: 520,
+      steerRate: 3.45,
+      driftGrip: 1.6,
+      nitroBoost: 195,
+      length: 56,
+      width: 26,
     },
   ];
 
-  const LIVERIES = [
-    { id: "white", name: "KRD Beyaz", light: "#f8fafc", mid: "#cbd5e1", dark: "#64748b", accent: "#0ea5e9" },
-    { id: "blue", name: "Gece Mavisi", light: "#60a5fa", mid: "#2563eb", dark: "#1e3a8a", accent: "#e0f2fe" },
-    { id: "orange", name: "GT Turuncu", light: "#fdba74", mid: "#f97316", dark: "#9a3412", accent: "#18181b" },
-    { id: "crimson", name: "Kızıl F1", light: "#fb7185", mid: "#e11d48", dark: "#881337", accent: "#22d3ee" },
-    { id: "emerald", name: "Zümrüt Neon", light: "#6ee7b7", mid: "#10b981", dark: "#065f46", accent: "#fef08a" },
-    { id: "gold", name: "Altın Karbon", light: "#fde047", mid: "#eab308", dark: "#854d0e", accent: "#0f172a" },
+  const COLORS = [
+    { id: "slateBlue", name: "Gece Mavisi", hex: "#4a7ba7", accent: "#8cb6dc" },
+    { id: "terracotta", name: "Mat Terrakota", hex: "#c46252", accent: "#e89c8f" },
+    { id: "sage", name: "Adaçayı Yeşili", hex: "#4e8f78", accent: "#8ecbb5" },
+    { id: "sandGold", name: "Kum Altını", hex: "#c99c4c", accent: "#e8c888" },
+    { id: "pearl", name: "İnci Beyazı", hex: "#d6dce5", accent: "#ffffff" },
+    { id: "graphite", name: "Grafit Gri", hex: "#6c7685", accent: "#a8b3c2" },
   ];
 
-  const UPGRADES = [
-    { id: "engine", name: "Motor & Turbo", desc: "+Hız ve mesafe puanı", baseCost: 120, maxLevel: 5 },
-    { id: "tires", name: "Performans Lastik", desc: "Daha keskin şerit tepkisi", baseCost: 110, maxLevel: 5 },
-    { id: "nitro", name: "Nitro Tankı", desc: "Daha uzun nitro ve hızlı dolum", baseCost: 140, maxLevel: 5 },
-    { id: "bumper", name: "Çelik Tampon", desc: "Kalkanla başla & +can", baseCost: 180, maxLevel: 4 },
-  ];
-
-  const MISSIONS = [
-    { id: "m_makas5", label: "Tek sürüşte 5 makas at", reward: 120, check: (r) => r.nearMisses >= 5 },
-    { id: "m_dist1500", label: "1.500 m mesafeye ulaş", reward: 160, check: (r) => r.dist >= 1500 },
-    { id: "m_combo4", label: "4× makas kombosu yakala", reward: 200, check: (r) => r.maxCombo >= 4 },
-    { id: "m_coins25", label: "Tek sürüşte 25 altın topla", reward: 180, check: (r) => r.coins >= 25 },
-    { id: "m_zone3", label: "Neon Tünel bölgesine gir", reward: 260, check: (r) => r.zoneReached >= 2 },
-  ];
-
-  const ZONES = [
+  const TRACK_DEFS = [
     {
-      name: "E-5 Gece",
-      soloDist: 0,
-      onlineDist: 0,
-      road: [21, 26, 36],
-      shoulder: [11, 15, 24],
-      rail: [56, 189, 248],
-      lamp: [251, 191, 36],
-      sky: [8, 12, 22],
-      type: "e5",
+      id: "krd",
+      name: "KRD Pist",
+      short: "KRD PİST",
+      desc: "Akıcı S-virajlar",
+      halfWidth: 128,
+      points: [
+        [-650, -480],
+        [150, -500],
+        [780, -440],
+        [980, -140],
+        [760, 170],
+        [300, 130],
+        [20, 310],
+        [360, 560],
+        [120, 760],
+        [-580, 680],
+        [-920, 360],
+        [-880, -120],
+      ],
     },
     {
-      name: "Yağmurlu Köprü",
-      soloDist: 900,
-      onlineDist: 750,
-      road: [16, 26, 40],
-      shoulder: [8, 16, 28],
-      rail: [45, 212, 191],
-      lamp: [103, 232, 249],
-      sky: [7, 18, 30],
-      type: "bridge",
+      id: "ist",
+      name: "İstanbul Park",
+      short: "İST PARK",
+      desc: "Uzun 8. viraj",
+      halfWidth: 126,
+      points: [
+        [-720, -540],
+        [280, -560],
+        [920, -460],
+        [1040, -60],
+        [680, 260],
+        [220, 80],
+        [-140, 220],
+        [-40, 620],
+        [-420, 820],
+        [-940, 640],
+        [-1060, 180],
+        [-820, -160],
+      ],
     },
     {
-      name: "Neon Tünel",
-      soloDist: 1900,
-      onlineDist: 1500,
-      road: [25, 18, 42],
-      shoulder: [14, 10, 27],
-      rail: [232, 121, 249],
-      lamp: [244, 114, 182],
-      sky: [16, 9, 28],
-      type: "tunnel",
-    },
-    {
-      name: "Şafak Virajı",
-      soloDist: 3000,
-      onlineDist: 2250,
-      road: [34, 22, 30],
-      shoulder: [20, 12, 20],
-      rail: [251, 146, 60],
-      lamp: [253, 224, 71],
-      sky: [44, 20, 32],
-      type: "dawn",
+      id: "bogaz",
+      name: "Boğaz Dağ Yolu",
+      short: "BOĞAZ DAĞ",
+      desc: "Sert firketeler",
+      halfWidth: 118,
+      points: [
+        [-620, -620],
+        [200, -660],
+        [860, -500],
+        [920, -100],
+        [440, -20],
+        [340, 220],
+        [820, 420],
+        [660, 760],
+        [-120, 720],
+        [-380, 380],
+        [-860, 460],
+        [-980, 40],
+        [-760, -280],
+      ],
     },
   ];
 
-  const GANTRY_SIGNS = [
-    { top: "E-5 · İSTANBUL", sub: "BAHÇELİEVLER · KRD", bg: "#065f46", border: "#34d399" },
-    { top: "15 TEMMUZ KÖPRÜSÜ", sub: "ASYA ◀   ▶ AVRUPA", bg: "#1e3a8a", border: "#60a5fa" },
-    { top: "TEM · ANKARA", sub: "DİKKAT · HIZLI ŞERİT", bg: "#065f46", border: "#34d399" },
-    { top: "KRD TURBO", sub: "by BYC · GECE OTOYOLU", bg: "#312e81", border: "#a78bfa" },
-  ];
+  // ===================== SPLINE TRACK BUILDER =====================
+  function buildTrack(def) {
+    const pts = def.points;
+    const n = pts.length;
+    const samplesPerSeg = 26;
+    const raw = [];
 
-  const HORN_EMOTES = ["💨", "🔥", "😎", "👋", "⚡"];
-
-  // ===================== DETERMINISTIC PRNG =====================
-  function mulberry32(seed) {
-    let a = seed >>> 0;
-    return function () {
-      a |= 0;
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  // ===================== SAVE DATA =====================
-  const SAVE_KEY = "krd_turbo_online_save_v1";
-  function loadSave() {
-    const def = {
-      name: "Batuhan",
-      coins: 120,
-      bestScore: 0,
-      bestDist: 0,
-      ownedCars: ["doblo"],
-      selectedCar: "doblo",
-      selectedColor: "white",
-      upgrades: { engine: 0, tires: 0, nitro: 0, bumper: 0 },
-      completedMissions: [],
-    };
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return def;
-      const p = JSON.parse(raw);
-      return {
-        ...def,
-        ...p,
-        ownedCars: Array.isArray(p.ownedCars) && p.ownedCars.length ? p.ownedCars : ["doblo"],
-        upgrades: { ...def.upgrades, ...(p.upgrades || {}) },
-        completedMissions: Array.isArray(p.completedMissions) ? p.completedMissions : [],
-      };
-    } catch {
-      return def;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n];
+      const p1 = pts[i];
+      const p2 = pts[(i + 1) % n];
+      const p3 = pts[(i + 2) % n];
+      for (let s = 0; s < samplesPerSeg; s++) {
+        const t = s / samplesPerSeg;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        const x =
+          0.5 *
+          (2 * p1[0] +
+            (-p0[0] + p2[0]) * t +
+            (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+            (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+        const y =
+          0.5 *
+          (2 * p1[1] +
+            (-p0[1] + p2[1]) * t +
+            (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+            (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+        raw.push({ x, y });
+      }
     }
+
+    const total = raw.length;
+    const nodes = [];
+    let cumLen = 0;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+
+    for (let i = 0; i < total; i++) {
+      const prev = raw[(i - 1 + total) % total];
+      const curr = raw[i];
+      const next = raw[(i + 1) % total];
+      if (i > 0) {
+        cumLen += Math.hypot(curr.x - prev.x, curr.y - prev.y);
+      }
+      const dx = next.x - prev.x;
+      const dy = next.y - prev.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const tx = dx / len;
+      const ty = dy / len;
+      const nx = -ty;
+      const ny = tx;
+
+      // Signed curvature estimate
+      const v1x = curr.x - prev.x;
+      const v1y = curr.y - prev.y;
+      const v2x = next.x - curr.x;
+      const v2y = next.y - curr.y;
+      const cross = v1x * v2y - v1y * v2x;
+      const denom = (Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y)) || 1;
+      const curv = cross / denom;
+
+      if (curr.x < minX) minX = curr.x;
+      if (curr.x > maxX) maxX = curr.x;
+      if (curr.y < minY) minY = curr.y;
+      if (curr.y > maxY) maxY = curr.y;
+
+      nodes.push({ x: curr.x, y: curr.y, tx, ty, nx, ny, s: cumLen, curv });
+    }
+    const lastDist = Math.hypot(raw[0].x - raw[total - 1].x, raw[0].y - raw[total - 1].y);
+    const totalLength = cumLen + lastDist;
+
+    // Identify corner apexes (local peaks of |curvature|)
+    const apexes = [];
+    let lastApexIdx = -30;
+    for (let i = 0; i < total; i++) {
+      const c = Math.abs(nodes[i].curv);
+      if (c > 0.045 && i - lastApexIdx > 22) {
+        let peakIdx = i;
+        let peakVal = c;
+        for (let k = 1; k < 14; k++) {
+          const idx = (i + k) % total;
+          const ck = Math.abs(nodes[idx].curv);
+          if (ck > peakVal) {
+            peakVal = ck;
+            peakIdx = idx;
+          }
+        }
+        const nd = nodes[peakIdx];
+        const side = nd.curv > 0 ? 1 : -1;
+        apexes.push({
+          idx: peakIdx,
+          x: nd.x + nd.nx * side * (def.halfWidth * 0.72),
+          y: nd.y + nd.ny * side * (def.halfWidth * 0.72),
+          side,
+          cooldown: 0,
+        });
+        lastApexIdx = peakIdx;
+      }
+    }
+
+    // Trackside warm matte lamps spaced calmly around the circuit
+    const lamps = [];
+    for (let i = 0; i < total; i += 18) {
+      const nd = nodes[i];
+      const side = (Math.floor(i / 18) % 2 === 0) ? 1 : -1;
+      lamps.push({
+        x: nd.x + nd.nx * side * (def.halfWidth + 46),
+        y: nd.y + nd.ny * side * (def.halfWidth + 46),
+      });
+    }
+
+    // Outer corner tire barriers
+    const barriers = [];
+    for (let i = 0; i < total; i += 4) {
+      const nd = nodes[i];
+      if (Math.abs(nd.curv) > 0.036) {
+        const outSide = nd.curv > 0 ? -1 : 1;
+        barriers.push({
+          x: nd.x + nd.nx * outSide * (def.halfWidth + 28),
+          y: nd.y + nd.ny * outSide * (def.halfWidth + 28),
+        });
+      }
+    }
+
+    return {
+      def,
+      halfWidth: def.halfWidth,
+      nodes,
+      totalLength,
+      apexes,
+      lamps,
+      barriers,
+      bounds: { minX, maxX, minY, maxY },
+    };
   }
 
-  function persistSave() {
-    try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-    } catch {}
+  const TRACKS = {};
+  TRACK_DEFS.forEach((d) => {
+    TRACKS[d.id] = buildTrack(d);
+  });
+
+  function findClosestNode(track, x, y, hintIdx) {
+    const nodes = track.nodes;
+    const n = nodes.length;
+    let bestIdx = 0;
+    let bestD2 = Infinity;
+
+    if (hintIdx != null && hintIdx >= 0) {
+      for (let off = -28; off <= 28; off++) {
+        const idx = (hintIdx + off + n) % n;
+        const dx = x - nodes[idx].x;
+        const dy = y - nodes[idx].y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestIdx = idx;
+        }
+      }
+      if (bestD2 < (track.halfWidth + 130) * (track.halfWidth + 130)) {
+        return { idx: bestIdx, dist: Math.sqrt(bestD2), node: nodes[bestIdx] };
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      const dx = x - nodes[i].x;
+      const dy = y - nodes[i].y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestIdx = i;
+      }
+    }
+    return { idx: bestIdx, dist: Math.sqrt(bestD2), node: nodes[bestIdx] };
   }
 
-  function upgradeCost(spec, lv) {
-    return Math.round(spec.baseCost * Math.pow(1.62, lv));
+  function normAngle(a) {
+    while (a > Math.PI) a -= Math.PI * 2;
+    while (a < -Math.PI) a += Math.PI * 2;
+    return a;
   }
 
-  function getCar(id) {
-    return CARS.find((c) => c.id === id) || CARS[0];
+  function lerpAngle(a, b, t) {
+    return a + normAngle(b - a) * t;
   }
 
-  function getLivery(id) {
-    return LIVERIES.find((l) => l.id === id) || LIVERIES[0];
-  }
-
-  // ===================== DOM REFS =====================
-  const $ = (id) => document.getElementById(id);
-  const canvas = $("gameCanvas");
+  // ===================== DOM REFERENCES =====================
+  const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d", { alpha: false });
 
-  const hud = $("hud");
-  const menuOverlay = $("menuOverlay");
-  const onlineOverlay = $("onlineOverlay");
-  const garageOverlay = $("garageOverlay");
-  const resultOverlay = $("resultOverlay");
-  const countdownOverlay = $("countdownOverlay");
-  const countdownText = $("countdownText");
-  const toastEl = $("toast");
+  const hud = document.getElementById("hud");
+  const hudSpeed = document.getElementById("hudSpeed");
+  const hudTrack = document.getElementById("hudTrack");
+  const hudTimerLabel = document.getElementById("hudTimerLabel");
+  const hudTimer = document.getElementById("hudTimer");
+  const hudScore = document.getElementById("hudScore");
+  const hudDriftLive = document.getElementById("hudDriftLive");
+  const hudDriftPts = document.getElementById("hudDriftPts");
+  const hudDriftMult = document.getElementById("hudDriftMult");
+  const hudOppBar = document.getElementById("hudOppBar");
+  const hudOppText = document.getElementById("hudOppText");
+  const nitroBarFill = document.getElementById("nitroBarFill");
+
+  const btnHudMute = document.getElementById("btnHudMute");
+  const btnHudExit = document.getElementById("btnHudExit");
+  const btnSteerLeft = document.getElementById("btnSteerLeft");
+  const btnSteerRight = document.getElementById("btnSteerRight");
+  const steerCluster = document.getElementById("steerCluster");
+  const btnDrift = document.getElementById("btnDrift");
+  const btnNitro = document.getElementById("btnNitro");
+  const btnHorn = document.getElementById("btnHorn");
+  const emoteBar = document.getElementById("emoteBar");
+
+  const countdownOverlay = document.getElementById("countdownOverlay");
+  const countdownNum = document.getElementById("countdownNum");
+  const countdownSub = document.getElementById("countdownSub");
+
+  const menuOverlay = document.getElementById("menuOverlay");
+  const playerNameInput = document.getElementById("playerNameInput");
+  const trackGrid = document.getElementById("trackGrid");
+  const soloModeToggle = document.getElementById("soloModeToggle");
+  const carGrid = document.getElementById("carGrid");
+  const colorGrid = document.getElementById("colorGrid");
+  const btnPlaySolo = document.getElementById("btnPlaySolo");
+  const btnOpenOnline = document.getElementById("btnOpenOnline");
+
+  const lobbyOverlay = document.getElementById("lobbyOverlay");
+  const btnCloseLobby = document.getElementById("btnCloseLobby");
+  const lobbyChoice = document.getElementById("lobbyChoice");
+  const lobbyRoom = document.getElementById("lobbyRoom");
+  const btnCreateRoom = document.getElementById("btnCreateRoom");
+  const joinCodeInput = document.getElementById("joinCodeInput");
+  const btnJoinRoom = document.getElementById("btnJoinRoom");
+  const roomCodeDisplay = document.getElementById("roomCodeDisplay");
+  const netStatusDot = document.getElementById("netStatusDot");
+  const netStatusText = document.getElementById("netStatusText");
+  const btnShareLink = document.getElementById("btnShareLink");
+  const btnCopyLink = document.getElementById("btnCopyLink");
+  const meCardName = document.getElementById("meCardName");
+  const meCardCar = document.getElementById("meCardCar");
+  const oppCardName = document.getElementById("oppCardName");
+  const oppCardCar = document.getElementById("oppCardCar");
+  const hostSettings = document.getElementById("hostSettings");
+  const roomModeToggle = document.getElementById("roomModeToggle");
+  const roomTrackToggle = document.getElementById("roomTrackToggle");
+  const guestSettingsInfo = document.getElementById("guestSettingsInfo");
+  const guestRoomSummary = document.getElementById("guestRoomSummary");
+  const btnStartOnline = document.getElementById("btnStartOnline");
+  const btnLeaveRoom = document.getElementById("btnLeaveRoom");
+
+  const videoOverlay = document.getElementById("videoOverlay");
+  const gameoverVideo = document.getElementById("gameoverVideo");
+  const videoProgressFill = document.getElementById("videoProgressFill");
+  const btnSkipVideo = document.getElementById("btnSkipVideo");
+  const btnUnmuteVideo = document.getElementById("btnUnmuteVideo");
+
+  const resultOverlay = document.getElementById("resultOverlay");
+  const resultBadge = document.getElementById("resultBadge");
+  const resultTitle = document.getElementById("resultTitle");
+  const resultSub = document.getElementById("resultSub");
+  const resultStats = document.getElementById("resultStats");
+  const btnRematch = document.getElementById("btnRematch");
+  const btnBackMenu = document.getElementById("btnBackMenu");
+  const toastEl = document.getElementById("toast");
 
   // ===================== STATE =====================
-  let save = loadSave();
   const audio = new window.KRDAudio();
-
-  // Online lobby state
-  let onlineMode = "race"; // "race" | "survival"
-  let onlineCar = save.selectedCar;
-  let onlineColor = save.selectedColor;
-  let onlineReady = false;
-  let hornEmoteIdx = 0;
-  let currentRoomCode = null;
-
-  // Game runtime state
-  let screenMode = "menu"; // "menu" | "online" | "garage" | "playing" | "result"
-  let gameType = "solo"; // "solo" | "online"
   let viewW = window.innerWidth;
   let viewH = window.innerHeight;
-  let dpr = Math.min(window.devicePixelRatio || 1, 3);
+  let dpr = 1;
 
-  // Road geometry (computed on resize)
-  let roadX = 0;
-  let roadW = 360;
-  let laneW = 90;
+  const savedName = localStorage.getItem("krd_drift_name") || "Batuhan";
+  let selectedCarId = localStorage.getItem("krd_drift_car") || "r34";
+  let selectedColorId = localStorage.getItem("krd_drift_color") || "slateBlue";
+  let selectedTrackId = localStorage.getItem("krd_drift_track") || "krd";
+  let selectedMode = "timed"; // "timed" (60s) | "laps" (3 laps)
 
+  let isOnline = false;
+  let phase = "menu"; // "menu" | "lobby" | "countdown" | "playing" | "video" | "result"
+  let currentTrack = TRACKS[selectedTrackId];
+  let raceMode = "timed";
+  let raceTimer = 60;
+  let raceElapsed = 0;
+  const TARGET_LAPS = 3;
+
+  // Player & Opponent cars
+  let player = null;
+  let opp = null;
+  let oppTarget = null;
+  let lastNetSend = 0;
+
+  // Camera
+  const cam = { x: 0, y: 0, zoom: 1 };
+  let menuCamAngle = 0;
+
+  // Particles & Skid marks & Callouts
+  const skidMarks = []; // ring buffer up to 440
+  const smokePuffs = [];
+  const callouts = [];
+  const hornWaves = [];
+
+  // Input state
+  const input = {
+    left: false,
+    right: false,
+    drift: false,
+    nitro: false,
+    brake: false,
+    dragSteer: 0,
+  };
+
+  // Video end-screen control
+  let videoSafetyTimer = null;
+  let videoRafId = null;
+  let pendingResultPayload = null;
+
+  // ===================== HELPERS =====================
   let toastTimer = null;
-  function showToast(msg, ms = 2200) {
+  function showToast(msg) {
     toastEl.textContent = msg;
     toastEl.classList.remove("hidden");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), ms);
+    toastTimer = setTimeout(() => toastEl.classList.add("hidden"), 2300);
   }
 
-  function vibrate(pattern) {
-    try {
-      if (navigator.vibrate) navigator.vibrate(pattern);
-    } catch {}
+  function getCarSpec(id) {
+    return CARS.find((c) => c.id === id) || CARS[0];
   }
 
-  // Active run state
-  const g = {
-    active: false,
-    paused: false,
-    countdown: 0,
-    startTime: 0,
-    elapsed: 0,
-    rng: mulberry32(1337),
-    seed: 1337,
+  function getColorSpec(id) {
+    return COLORS.find((c) => c.id === id) || COLORS[0];
+  }
 
-    // Player physics
-    xNorm: 0.375, // 0..1 across road width
-    vxNorm: 0,
-    steerAngle: 0,
-    dist: 0, // meters
-    speedKmh: 120,
-    maxSpeedKmh: 120,
-    nitro: 60,
-    nitroActive: false,
-    slipstream: false,
-    slipTimer: 0,
-    score: 0,
-    coins: 0,
-    lives: 3,
-    shields: 0,
-    invuln: 0,
-    crashedFlash: 0,
-    nearMisses: 0,
-    combo: 0,
-    maxCombo: 0,
-    comboTimer: 0,
-    zoneIdx: 0,
-    zoneReached: 0,
-    finished: false,
-    finishTime: 0,
-    hitStop: 0,
-    shake: 0,
-    hornTimer: 0,
-    hornEmote: "",
+  function getTrackDef(id) {
+    return TRACK_DEFS.find((t) => t.id === id) || TRACK_DEFS[0];
+  }
 
-    // Road visual interpolation
-    roadRgb: [...ZONES[0].road],
-    shoulderRgb: [...ZONES[0].shoulder],
-    railRgb: [...ZONES[0].rail],
-    lampRgb: [...ZONES[0].lamp],
-    skyRgb: [...ZONES[0].sky],
+  function getPlayerName() {
+    const raw = (playerNameInput.value || "").trim();
+    return raw || "Sürücü";
+  }
 
-    // World entities
-    nextSpawnDist: 45,
-    nextCoinDist: 60,
-    nextGantryDist: 180,
-    gantryIdx: 0,
-    traffic: [],
-    coinsList: [],
-    gantries: [],
-    particles: [],
-    shockwaves: [],
-    floatTexts: [],
-    rainDrops: [],
-    skidMarks: [],
+  function formatScore(n) {
+    return Math.round(n || 0).toLocaleString("tr-TR");
+  }
 
-    // Opponent (online)
-    opp: {
-      active: false,
-      name: "Rakip",
-      car: "r34",
-      color: "blue",
-      xNorm: 0.625,
-      targetXNorm: 0.625,
-      dist: 0,
-      targetDist: 0,
-      speedKmh: 0,
-      nitroActive: false,
-      score: 0,
-      lives: 3,
-      crashed: false,
-      finished: false,
-      finishTime: 0,
-      maxSpeedKmh: 0,
-      nearMisses: 0,
-      hornTimer: 0,
-      hornEmote: "",
-    },
-    lastNetSend: 0,
-    waitResultTimer: 0,
-  };
-
-  // Input state
-  const keys = { left: false, right: false, nitro: false };
-  const touch = { active: false, id: null, lastX: 0 };
-  let nitroBtnHeld = false;
-
-  // ===================== NETWORKING (KRDNet) =====================
-  const net = new window.KRDNet({
-    onStatus(state, label) {
-      const badge = $("netStatusBadge");
-      badge.textContent = label;
-      badge.className = "net-badge " + (state === "online" ? "online" : state === "connecting" ? "connecting" : "offline");
-    },
-    onOpponentChange(opp, isNew) {
-      renderLobby();
-      if (isNew && opp) {
-        showToast(opp.name + " odaya katıldı!");
-        audio.playCoin();
-        if (net.isHost) {
-          net.sendEvent("MODE", { mode: onlineMode });
-        }
-      } else if (!opp && screenMode === "online") {
-        showToast("Rakip odadan ayrıldı");
-      }
-    },
-    onEvent(ev) {
-      if (!ev || !ev.type) return;
-      if (ev.type === "MODE" && !net.isHost) {
-        onlineMode = ev.mode === "survival" ? "survival" : "race";
-        renderLobby();
-      } else if (ev.type === "START") {
-        onlineMode = ev.mode === "survival" ? "survival" : "race";
-        startOnlineMatch(ev.seed || 4242, ev.startAt || Date.now() + 300);
-      } else if (ev.type === "HORN") {
-        g.opp.hornTimer = 1.4;
-        g.opp.hornEmote = ev.emote || "💨";
-        if (screenMode === "playing" && gameType === "online") {
-          audio.playHorn();
-        }
-      } else if (ev.type === "FINISH") {
-        g.opp.finished = true;
-        g.opp.finishTime = ev.finishTime || g.elapsed;
-        g.opp.dist = Math.max(g.opp.dist, ev.dist || 0);
-        g.opp.score = Math.max(g.opp.score, ev.score || 0);
-        g.opp.maxSpeedKmh = Math.max(g.opp.maxSpeedKmh, ev.maxSpeedKmh || 0);
-        g.opp.nearMisses = Math.max(g.opp.nearMisses, ev.nearMisses || 0);
-        g.opp.lives = ev.lives ?? g.opp.lives;
-        checkOnlineMatchEnd();
-      } else if (ev.type === "REMATCH") {
-        if (screenMode === "result" && gameType === "online") {
-          returnToOnlineLobby();
-          showToast("Rakip rövanş için lobiye döndü!");
-        }
-      }
-    },
-    onState(st) {
-      if (!st) return;
-      g.opp.active = true;
-      g.opp.targetXNorm = typeof st.x === "number" ? st.x : g.opp.targetXNorm;
-      g.opp.targetDist = typeof st.d === "number" ? st.d : g.opp.targetDist;
-      g.opp.speedKmh = st.s || 0;
-      g.opp.nitroActive = !!st.n;
-      g.opp.score = st.sc || 0;
-      g.opp.lives = typeof st.l === "number" ? st.l : g.opp.lives;
-      g.opp.crashed = !!st.c;
-      g.opp.maxSpeedKmh = Math.max(g.opp.maxSpeedKmh, st.ms || 0);
-      g.opp.nearMisses = Math.max(g.opp.nearMisses, st.nm || 0);
-      if (st.car) g.opp.car = st.car;
-      if (st.col) g.opp.color = st.col;
-      if (st.fin && !g.opp.finished) {
-        g.opp.finished = true;
-        g.opp.finishTime = st.ft || g.elapsed;
-        checkOnlineMatchEnd();
-      }
-    },
-  });
-
-  // ===================== RESIZE =====================
   function resize() {
     viewW = window.innerWidth;
     viewH = window.innerHeight;
     dpr = Math.min(window.devicePixelRatio || 1, 3);
-    canvas.width = Math.floor(viewW * dpr);
-    canvas.height = Math.floor(viewH * dpr);
+    canvas.width = Math.round(viewW * dpr);
+    canvas.height = Math.round(viewH * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    // Responsive road width: crisp & comfortable on narrow phones and wide desktops
-    roadW = Math.min(Math.max(viewW * 0.84, 290), 460);
-    roadX = (viewW - roadW) * 0.5;
-    laneW = roadW / LANE_COUNT;
   }
   window.addEventListener("resize", resize);
   resize();
 
-  // ===================== UI MANAGEMENT =====================
-  function updateMuteButtons() {
-    const icon = audio.muted ? "🔇" : "🔊";
-    $("btnMenuMute").textContent = icon;
-    $("btnHudMute").textContent = icon;
-  }
-
-  function refreshMenu() {
-    $("playerNameInput").value = save.name;
-    $("menuBestScore").textContent = save.bestScore.toLocaleString("tr-TR");
-    $("menuCoins").textContent = save.coins.toLocaleString("tr-TR");
-    $("menuCarName").textContent = getCar(save.selectedCar).name;
-
-    const nextM = MISSIONS.find((m) => !save.completedMissions.includes(m.id));
-    $("menuMission").innerHTML = nextM
-      ? "Aktif Görev: <strong>" + nextM.label + "</strong> (+" + nextM.reward + " altın)"
-      : "<strong>Tüm görevler tamamlandı!</strong> 🏆";
-    updateMuteButtons();
-  }
-
-  function showScreen(name) {
-    screenMode = name;
-    menuOverlay.classList.toggle("hidden", name !== "menu");
-    onlineOverlay.classList.toggle("hidden", name !== "online");
-    garageOverlay.classList.toggle("hidden", name !== "garage");
-    resultOverlay.classList.toggle("hidden", name !== "result");
-    hud.classList.toggle("hidden", name !== "playing");
-    if (name !== "playing") {
-      countdownOverlay.classList.add("hidden");
-      audio.stopEngine();
+  // ===================== MENU UI BUILD =====================
+  playerNameInput.value = savedName;
+  playerNameInput.addEventListener("input", () => {
+    localStorage.setItem("krd_drift_name", playerNameInput.value.trim());
+    if (net && net.connected) {
+      net.updatePresence({ name: getPlayerName() });
+      refreshLobbyUI();
     }
-    if (name === "menu") refreshMenu();
-    if (name === "garage") renderGarage();
-    if (name === "online") renderLobby();
-  }
+  });
 
-  // ===================== GARAGE UI =====================
-  function renderColorPicker(containerId, activeColorId, onPick) {
-    const wrap = $(containerId);
-    wrap.innerHTML = "";
-    LIVERIES.forEach((liv) => {
-      const btn = document.createElement("button");
-      btn.className = "color-dot" + (liv.id === activeColorId ? " active" : "");
-      btn.style.background = "linear-gradient(135deg, " + liv.light + " 0%, " + liv.mid + " 60%, " + liv.dark + " 100%)";
-      btn.title = liv.name;
-      btn.onclick = () => onPick(liv.id);
-      wrap.appendChild(btn);
-    });
-  }
-
-  function renderGarage() {
-    $("garageCoins").textContent = save.coins.toLocaleString("tr-TR");
-    renderColorPicker("garageColorPicker", save.selectedColor, (colId) => {
-      save.selectedColor = colId;
-      onlineColor = colId;
-      persistSave();
-      renderGarage();
-    });
-
-    const carWrap = $("garageCarsList");
-    carWrap.innerHTML = "";
-    CARS.forEach((car) => {
-      const owned = save.ownedCars.includes(car.id);
-      const selected = save.selectedCar === car.id;
-      const card = document.createElement("div");
-      card.className = "g-card" + (selected ? " selected" : "");
-      card.innerHTML =
-        '<div><div class="g-title">' + car.name + '</div><div class="g-sub">' + car.tag + "</div></div>";
-      const btn = document.createElement("button");
-      if (selected) {
-        btn.className = "g-btn active-tag";
-        btn.textContent = "✓ Seçili";
-      } else if (owned) {
-        btn.className = "g-btn";
-        btn.textContent = "Seç";
-        btn.onclick = () => {
-          save.selectedCar = car.id;
-          onlineCar = car.id;
-          persistSave();
-          renderGarage();
-        };
-      } else {
-        btn.className = "g-btn buy";
-        btn.textContent = "🪙 " + car.price + " Al";
-        btn.disabled = save.coins < car.price;
-        btn.onclick = () => {
-          if (save.coins < car.price) return;
-          save.coins -= car.price;
-          save.ownedCars.push(car.id);
-          save.selectedCar = car.id;
-          onlineCar = car.id;
-          audio.playCoin();
-          persistSave();
-          renderGarage();
-        };
-      }
-      card.appendChild(btn);
-      carWrap.appendChild(card);
-    });
-
-    const upWrap = $("garageUpgradesList");
-    upWrap.innerHTML = "";
-    UPGRADES.forEach((u) => {
-      const lv = save.upgrades[u.id] || 0;
-      const maxed = lv >= u.maxLevel;
-      const cost = upgradeCost(u, lv);
-      const card = document.createElement("div");
-      card.className = "g-card";
-      card.innerHTML =
-        '<div><div class="g-title">' + u.name + " (Sv." + lv + "/" + u.maxLevel + ')</div><div class="g-sub">' + u.desc + "</div></div>";
-      const btn = document.createElement("button");
-      if (maxed) {
-        btn.className = "g-btn active-tag";
-        btn.textContent = "MAKS";
-        btn.disabled = true;
-      } else {
-        btn.className = "g-btn buy";
-        btn.textContent = "🪙 " + cost + " Yükselt";
-        btn.disabled = save.coins < cost;
-        btn.onclick = () => {
-          if (save.coins < cost) return;
-          save.coins -= cost;
-          save.upgrades[u.id] = lv + 1;
-          audio.playCoin();
-          persistSave();
-          renderGarage();
-        };
-      }
-      card.appendChild(btn);
-      upWrap.appendChild(card);
-    });
-
-    const mWrap = $("garageMissionsList");
-    mWrap.innerHTML = "";
-    MISSIONS.forEach((m) => {
-      const done = save.completedMissions.includes(m.id);
-      const row = document.createElement("div");
-      row.className = "mission-item" + (done ? " done" : "");
-      row.innerHTML = "<span>" + (done ? "✅ " : "○ ") + m.label + "</span><strong>+" + m.reward + " 🪙</strong>";
-      mWrap.appendChild(row);
-    });
-  }
-
-  // ===================== ONLINE LOBBY UI =====================
-  function getInviteUrl() {
-    const base = window.location.origin + window.location.pathname;
-    return base + "?oda=" + encodeURIComponent(currentRoomCode || "");
-  }
-
-  function enterOnlineRoom(code, isHost) {
-    currentRoomCode = KRDNet.normalizeCode(code);
-    if (currentRoomCode.length < 3) {
-      const err = $("onlineError");
-      err.textContent = "Geçerli bir oda kodu gir (en az 3 karakter).";
-      err.classList.remove("hidden");
-      return;
-    }
-    $("onlineError").classList.add("hidden");
-    onlineReady = false;
-    onlineCar = save.selectedCar;
-    onlineColor = save.selectedColor;
-
-    net.join(currentRoomCode, isHost, {
-      name: save.name || "Sürücü",
-      car: onlineCar,
-      color: onlineColor,
-      ready: false,
-    });
-
-    $("onlineEntry").classList.add("hidden");
-    $("onlineLobby").classList.remove("hidden");
-    renderLobby();
-  }
-
-  function renderLobby() {
-    const inRoom = !!currentRoomCode;
-    $("onlineEntry").classList.toggle("hidden", inRoom);
-    $("onlineLobby").classList.toggle("hidden", !inRoom);
-    if (!inRoom) return;
-
-    $("lobbyRoomCode").textContent = currentRoomCode;
-
-    // Mode buttons
-    $("btnModeRace").classList.toggle("active", onlineMode === "race");
-    $("btnModeSurvival").classList.toggle("active", onlineMode === "survival");
-    $("btnModeRace").disabled = !net.isHost;
-    $("btnModeSurvival").disabled = !net.isHost;
-
-    // My card
-    $("pNameMe").textContent = (save.name || "Sürücü") + (net.isHost ? " 👑" : "");
-    $("pCarMe").textContent = getCar(onlineCar).name + " · " + getLivery(onlineColor).name;
-    $("pReadyMe").textContent = onlineReady ? "HAZIR ✓" : "BEKLİYOR";
-    $("pCardMe").classList.toggle("ready", onlineReady);
-
-    // Opponent card
-    const opp = net.opponent;
-    if (opp) {
-      $("pCardOpp").classList.remove("waiting");
-      $("pCardOpp").classList.toggle("ready", !!opp.ready);
-      $("pNameOpp").textContent = (opp.name || "Rakip") + (opp.isHost ? " 👑" : "");
-      $("pCarOpp").textContent = getCar(opp.car).name + " · " + getLivery(opp.color).name;
-      $("pReadyOpp").textContent = opp.ready ? "HAZIR ✓" : "SEÇİM YAPIYOR";
-    } else {
-      $("pCardOpp").classList.add("waiting");
-      $("pCardOpp").classList.remove("ready");
-      $("pNameOpp").textContent = "Bekleniyor...";
-      $("pCarOpp").textContent = "Linki kardeşine at";
-      $("pReadyOpp").textContent = "BAĞLANMADI";
-    }
-
-    // Lobby car picker (all 4 unlocked!)
-    const cPick = $("lobbyCarPicker");
-    cPick.innerHTML = "";
-    CARS.forEach((car) => {
-      const b = document.createElement("button");
-      b.className = "car-mini-btn" + (car.id === onlineCar ? " active" : "");
-      b.textContent = car.name;
-      b.onclick = () => {
-        onlineCar = car.id;
-        net.updatePresence({ car: onlineCar });
-        renderLobby();
-      };
-      cPick.appendChild(b);
-    });
-
-    renderColorPicker("lobbyColorPicker", onlineColor, (colId) => {
-      onlineColor = colId;
-      save.selectedColor = colId;
-      persistSave();
-      net.updatePresence({ color: onlineColor });
-      renderLobby();
-    });
-
-    // Ready & Start buttons
-    const btnReady = $("btnToggleReady");
-    btnReady.textContent = onlineReady ? "✓ Hazırsın (İptal)" : "✓ Hazırım";
-    btnReady.className = "btn " + (onlineReady ? "btn-ready-on" : "btn-secondary");
-
-    const btnStart = $("btnStartOnline");
-    btnStart.classList.toggle("hidden", !net.isHost);
-    btnStart.disabled = !opp;
-
-    const hint = $("lobbyWaitHint");
-    if (!opp) {
-      hint.textContent = "Kardeşinin davet linkine tıklaması bekleniyor...";
-    } else if (net.isHost) {
-      hint.textContent = opp.ready ? "İkiniz de hazırsınız! Yarışı başlatabilirsin." : "Rakip bağlandı, istersen hemen başlatabilirsin.";
-    } else {
-      hint.textContent = "Oda kurucusunun yarışı başlatması bekleniyor...";
-    }
-  }
-
-  function returnToOnlineLobby() {
-    g.active = false;
-    onlineReady = false;
-    net.updatePresence({ ready: false });
-    showScreen("online");
-    renderLobby();
-  }
-
-  // ===================== MATCH START & RESET =====================
-  function resetRunState(isOnline, seed) {
-    const carId = isOnline ? onlineCar : save.selectedCar;
-    const car = getCar(carId);
-    const up = isOnline ? { engine: 1, tires: 1, nitro: 1, bumper: 0 } : save.upgrades;
-
-    g.active = true;
-    g.paused = false;
-    g.seed = seed;
-    g.rng = mulberry32(seed);
-    g.countdown = isOnline ? 3.2 : 0;
-    g.startTime = performance.now();
-    g.elapsed = 0;
-
-    g.xNorm = isOnline ? (net.isHost ? 0.375 : 0.625) : 0.5;
-    g.vxNorm = 0;
-    g.steerAngle = 0;
-    g.dist = 0;
-    g.speedKmh = isOnline ? 0 : 135;
-    g.maxSpeedKmh = g.speedKmh;
-    g.nitro = 55 + up.nitro * 8;
-    g.nitroActive = false;
-    g.slipstream = false;
-    g.slipTimer = 0;
-    g.score = 0;
-    g.coins = 0;
-    g.lives = isOnline ? (onlineMode === "survival" ? 3 : 99) : 3;
-    g.shields = isOnline ? 0 : (car.startShield ? 1 : 0) + (up.bumper >= 1 ? 1 : 0);
-    g.invuln = 0;
-    g.crashedFlash = 0;
-    g.nearMisses = 0;
-    g.combo = 0;
-    g.maxCombo = 0;
-    g.comboTimer = 0;
-    g.zoneIdx = 0;
-    g.zoneReached = 0;
-    g.finished = false;
-    g.finishTime = 0;
-    g.hitStop = 0;
-    g.shake = 0;
-    g.hornTimer = 0;
-    g.hornEmote = "";
-
-    g.roadRgb = [...ZONES[0].road];
-    g.shoulderRgb = [...ZONES[0].shoulder];
-    g.railRgb = [...ZONES[0].rail];
-    g.lampRgb = [...ZONES[0].lamp];
-    g.skyRgb = [...ZONES[0].sky];
-
-    g.nextSpawnDist = 48;
-    g.nextCoinDist = 70;
-    g.nextGantryDist = 160;
-    g.gantryIdx = 0;
-    g.traffic = [];
-    g.coinsList = [];
-    g.gantries = [];
-    g.particles = [];
-    g.shockwaves = [];
-    g.floatTexts = [];
-    g.skidMarks = [];
-
-    if (g.rainDrops.length === 0) {
-      for (let i = 0; i < 65; i++) {
-        g.rainDrops.push({ x: Math.random() * 600, y: Math.random() * 900, l: 14 + Math.random() * 14, s: 650 + Math.random() * 250 });
-      }
-    }
-
-    // Reset opponent
-    const oppInfo = net.opponent;
-    g.opp = {
-      active: isOnline && !!oppInfo,
-      name: oppInfo?.name || "Rakip",
-      car: oppInfo?.car || "r34",
-      color: oppInfo?.color || "blue",
-      xNorm: net.isHost ? 0.625 : 0.375,
-      targetXNorm: net.isHost ? 0.625 : 0.375,
-      dist: 0,
-      targetDist: 0,
-      speedKmh: 0,
-      nitroActive: false,
-      score: 0,
-      lives: onlineMode === "survival" ? 3 : 99,
-      crashed: false,
-      finished: false,
-      finishTime: 0,
-      maxSpeedKmh: 0,
-      nearMisses: 0,
-      hornTimer: 0,
-      hornEmote: "",
-    };
-    g.lastNetSend = 0;
-    g.waitResultTimer = 0;
-
-    // HUD setup
-    $("btnHorn").classList.toggle("hidden", !isOnline);
-    $("raceBar").classList.toggle("hidden", !isOnline || onlineMode !== "race");
-    $("hudOppDelta").classList.add("hidden");
-    $("hudCombo").classList.add("hidden");
-    $("hudSlipstream").classList.add("hidden");
-    $("steerHint").classList.remove("hidden");
-    setTimeout(() => $("steerHint").classList.add("hidden"), 4500);
-  }
-
-  function startSolo() {
-    gameType = "solo";
-    resetRunState(false, Math.floor(Math.random() * 999999) + 1);
-    showScreen("playing");
-    audio.startEngine();
-  }
-
-  function startOnlineMatch(seed) {
-    gameType = "online";
-    resetRunState(true, seed);
-    showScreen("playing");
-    countdownOverlay.classList.remove("hidden");
-    countdownText.textContent = "3";
-    audio.playCountdown(false);
-    audio.startEngine();
-  }
-
-  // ===================== TRAFFIC & WORLD SPAWNING =====================
-  function getZoneForDist(distM) {
-    let idx = 0;
-    for (let i = 0; i < ZONES.length; i++) {
-      const thresh = gameType === "online" ? ZONES[i].onlineDist : ZONES[i].soloDist;
-      if (distM >= thresh) idx = i;
-    }
-    return idx;
-  }
-
-  function spawnTrafficAt(spawnDistM) {
-    const r = g.rng;
-    const lane = Math.floor(r() * LANE_COUNT);
-    // Avoid blocking all 4 lanes at the same distance band
-    const nearCars = g.traffic.filter((t) => Math.abs(t.dist - spawnDistM) < 28);
-    const usedLanes = new Set(nearCars.map((t) => t.lane));
-    if (usedLanes.size >= LANE_COUNT - 1) return;
-    let chosenLane = lane;
-    if (usedLanes.has(chosenLane)) {
-      const free = [0, 1, 2, 3].filter((l) => !usedLanes.has(l));
-      chosenLane = free[Math.floor(r() * free.length)];
-    }
-
-    const roll = r();
-    let type = "sedan";
-    let w = 40, h = 76, spd = 92 + r() * 34;
-    let color = ["#94a3b8", "#334155", "#dc2626", "#1d4ed8", "#15803d", "#7c3aed", "#e2e8f0"][Math.floor(r() * 7)];
-
-    if (roll < 0.22) {
-      type = "taxi";
-      w = 40; h = 76; spd = 100 + r() * 30; color = "#facc15";
-    } else if (roll < 0.37) {
-      type = "dolmus";
-      w = 44; h = 92; spd = 85 + r() * 22; color = "#f8fafc";
-    } else if (roll < 0.50) {
-      type = "tir";
-      w = 48; h = 138; spd = 72 + r() * 18; color = "#e2e8f0";
-    } else if (roll < 0.58) {
-      type = "police";
-      w = 41; h = 78; spd = 115 + r() * 25; color = "#ffffff";
-    }
-
-    // Some traffic cars plan a turn-signaled lane change!
-    const willChange = type !== "tir" && r() < 0.34;
-    let targetLane = chosenLane;
-    if (willChange) {
-      const dirs = [];
-      if (chosenLane > 0) dirs.push(chosenLane - 1);
-      if (chosenLane < LANE_COUNT - 1) dirs.push(chosenLane + 1);
-      targetLane = dirs[Math.floor(r() * dirs.length)];
-    }
-
-    g.traffic.push({
-      type,
-      lane: chosenLane,
-      xNorm: (chosenLane + 0.5) / LANE_COUNT,
-      targetLane,
-      signalState: willChange ? "armed" : "none", // armed -> blinking -> moving -> done
-      signalTimer: 0,
-      triggerDistDelta: 24 + r() * 14, // starts blinking when player is this far behind
-      dist: spawnDistM,
-      speedKmh: spd,
-      w,
-      h,
-      color,
-      passed: false,
-      nearMissed: false,
-    });
-  }
-
-  function spawnCoinLine(spawnDistM) {
-    if (gameType === "online") return;
-    const lane = Math.floor(g.rng() * LANE_COUNT);
-    const count = 3 + Math.floor(g.rng() * 3);
-    for (let i = 0; i < count; i++) {
-      g.coinsList.push({
-        xNorm: (lane + 0.5) / LANE_COUNT,
-        dist: spawnDistM + i * 7.5,
-        taken: false,
+  function renderMenuSelections() {
+    // Tracks
+    trackGrid.innerHTML = "";
+    TRACK_DEFS.forEach((t) => {
+      const el = document.createElement("div");
+      el.className = "track-card" + (t.id === selectedTrackId ? " selected" : "");
+      el.innerHTML =
+        '<div class="track-card-name">' + t.name + '</div>' +
+        '<div class="track-card-desc">' + t.desc + '</div>';
+      el.addEventListener("click", () => {
+        selectedTrackId = t.id;
+        currentTrack = TRACKS[t.id];
+        localStorage.setItem("krd_drift_track", t.id);
+        renderMenuSelections();
       });
-    }
-  }
-
-  function addFloatText(text, x, y, color, big = false) {
-    g.floatTexts.push({ text, x, y, color, life: 1.0, maxLife: 1.0, big });
-  }
-
-  function addShockwave(x, y, color, maxR = 72) {
-    g.shockwaves.push({ x, y, r: 10, maxR, color, life: 1.0 });
-  }
-
-  function addSparks(x, y, color, count = 14) {
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const sp = 70 + Math.random() * 210;
-      g.particles.push({
-        x, y,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp,
-        life: 0.4 + Math.random() * 0.35,
-        maxLife: 0.75,
-        size: 2.5 + Math.random() * 2.5,
-        color,
-      });
-    }
-  }
-
-  // ===================== UPDATE LOOP =====================
-  let lastFrame = performance.now();
-  let lastCountdownStep = 4;
-
-  function update(dt) {
-    if (screenMode !== "playing" || !g.active) {
-      // Gentle attract scrolling behind menu/lobby
-      g.dist += dt * 26;
-      return;
-    }
-
-    if (g.hitStop > 0) {
-      g.hitStop -= dt;
-      return;
-    }
-
-    // Online countdown phase
-    if (g.countdown > 0) {
-      g.countdown -= dt;
-      const step = Math.ceil(g.countdown);
-      if (step !== lastCountdownStep) {
-        lastCountdownStep = step;
-        if (step >= 1 && step <= 3) {
-          countdownText.textContent = String(step);
-          audio.playCountdown(false);
-        } else if (step <= 0) {
-          countdownText.textContent = "BAŞLA!";
-          audio.playCountdown(true);
-          setTimeout(() => countdownOverlay.classList.add("hidden"), 550);
-          g.speedKmh = 125;
-        }
-      }
-      if (g.countdown > 0) return;
-    }
-
-    g.elapsed += dt;
-    const car = getCar(gameType === "online" ? onlineCar : save.selectedCar);
-    const up = gameType === "online" ? { engine: 1, tires: 1, nitro: 1, bumper: 0 } : save.upgrades;
-
-    // Speed & Nitro
-    const wantsNitro = (keys.nitro || nitroBtnHeld) && g.nitro > 4 && !g.finished;
-    g.nitroActive = wantsNitro;
-    if (g.nitroActive) {
-      g.nitro = Math.max(0, g.nitro - dt * (26 / (1 + car.nitroBonus + up.nitro * 0.1)));
-    } else {
-      const rechargeRate = (g.slipstream ? 16 : 6.5) * (1 + up.nitro * 0.12);
-      g.nitro = Math.min(100, g.nitro + dt * rechargeRate);
-    }
-
-    const baseMax = (225 + Math.min(g.dist * 0.018, 45)) * (1 + car.speedBonus + up.engine * 0.04);
-    const targetSpeed = g.finished
-      ? 90
-      : baseMax * (g.nitroActive ? 1.34 : 1.0) * (g.slipstream ? 1.12 : 1.0);
-
-    const accel = g.nitroActive ? 190 : 88;
-    if (g.speedKmh < targetSpeed) {
-      g.speedKmh = Math.min(targetSpeed, g.speedKmh + accel * dt);
-    } else {
-      g.speedKmh = Math.max(targetSpeed, g.speedKmh - 135 * dt);
-    }
-    if (g.speedKmh > g.maxSpeedKmh) g.maxSpeedKmh = g.speedKmh;
-
-    // Advance distance (meters)
-    const metersPerSec = g.speedKmh / 3.6;
-    g.dist += metersPerSec * dt;
-
-    // Steering
-    const agility = 1.65 * (1 + car.agilityBonus + up.tires * 0.08);
-    let steerInput = 0;
-    if (keys.left) steerInput -= 1;
-    if (keys.right) steerInput += 1;
-
-    if (steerInput !== 0) {
-      g.vxNorm += steerInput * agility * 7.5 * dt;
-    } else {
-      g.vxNorm *= Math.pow(0.0005, dt);
-    }
-    g.vxNorm = Math.max(-agility, Math.min(agility, g.vxNorm));
-    g.xNorm += g.vxNorm * dt;
-    const margin = (car.w * 0.55) / roadW;
-    if (g.xNorm < margin) { g.xNorm = margin; g.vxNorm = 0; }
-    if (g.xNorm > 1 - margin) { g.xNorm = 1 - margin; g.vxNorm = 0; }
-
-    g.steerAngle = g.steerAngle * 0.8 + (g.vxNorm * 0.16) * 0.2;
-    if (Math.abs(g.vxNorm) > 1.15 && g.speedKmh > 190) {
-      audio.playScreech();
-      const px = roadX + g.xNorm * roadW;
-      const py = viewH * 0.77;
-      g.skidMarks.push({ x: px - 12, y: py + 24, life: 0.45 });
-      g.skidMarks.push({ x: px + 12, y: py + 24, life: 0.45 });
-    }
-
-    // Score
-    if (!g.finished) {
-      g.score += metersPerSec * dt * (g.nitroActive ? 2.4 : 1.5) * (1 + g.combo * 0.15);
-    }
-
-    // Zone progression & smooth color transition
-    const nextZ = getZoneForDist(g.dist);
-    if (nextZ !== g.zoneIdx) {
-      g.zoneIdx = nextZ;
-      if (nextZ > g.zoneReached) g.zoneReached = nextZ;
-      addFloatText(ZONES[nextZ].name.toUpperCase(), viewW * 0.5, viewH * 0.34, "rgb(" + ZONES[nextZ].rail.join(",") + ")", true);
-    }
-    const zTarget = ZONES[g.zoneIdx];
-    const blend = Math.min(1, dt * 1.8);
-    for (let i = 0; i < 3; i++) {
-      g.roadRgb[i] += (zTarget.road[i] - g.roadRgb[i]) * blend;
-      g.shoulderRgb[i] += (zTarget.shoulder[i] - g.shoulderRgb[i]) * blend;
-      g.railRgb[i] += (zTarget.rail[i] - g.railRgb[i]) * blend;
-      g.lampRgb[i] += (zTarget.lamp[i] - g.lampRgb[i]) * blend;
-      g.skyRgb[i] += (zTarget.sky[i] - g.skyRgb[i]) * blend;
-    }
-
-    // Timers
-    if (g.invuln > 0) g.invuln = Math.max(0, g.invuln - dt);
-    if (g.crashedFlash > 0) g.crashedFlash = Math.max(0, g.crashedFlash - dt);
-    if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 28);
-    if (g.hornTimer > 0) g.hornTimer = Math.max(0, g.hornTimer - dt);
-    if (g.opp.hornTimer > 0) g.opp.hornTimer = Math.max(0, g.opp.hornTimer - dt);
-    if (g.comboTimer > 0) {
-      g.comboTimer -= dt;
-      if (g.comboTimer <= 0) g.combo = 0;
-    }
-
-    // Deterministic distance-based spawning (so both brothers see the exact same highway!)
-    const lookAhead = 105;
-    while (g.nextSpawnDist < g.dist + lookAhead) {
-      spawnTrafficAt(g.nextSpawnDist);
-      const spacing = Math.max(21, 36 - Math.min(g.dist * 0.004, 14));
-      g.nextSpawnDist += spacing * (0.78 + g.rng() * 0.55);
-    }
-    while (g.nextCoinDist < g.dist + lookAhead) {
-      spawnCoinLine(g.nextCoinDist);
-      g.nextCoinDist += 75 + g.rng() * 55;
-    }
-    while (g.nextGantryDist < g.dist + lookAhead) {
-      const sign = GANTRY_SIGNS[g.gantryIdx % GANTRY_SIGNS.length];
-      g.gantries.push({ dist: g.nextGantryDist, sign });
-      g.gantryIdx++;
-      g.nextGantryDist += 260;
-    }
-
-    // Player screen rect
-    const playerY = viewH * 0.77;
-    const playerX = roadX + g.xNorm * roadW;
-
-    // Update traffic, slipstream, makas, collisions
-    let draftingNow = false;
-    for (let i = g.traffic.length - 1; i >= 0; i--) {
-      const t = g.traffic[i];
-      t.dist += (t.speedKmh / 3.6) * dt;
-      const dDelta = t.dist - g.dist; // positive = ahead of player
-
-      // Turn signal -> lane change logic
-      if (t.signalState === "armed" && dDelta < t.triggerDistDelta && dDelta > 6) {
-        // Verify target lane is clear
-        const blocked = g.traffic.some((o) => o !== t && o.lane === t.targetLane && Math.abs(o.dist - t.dist) < 20);
-        if (!blocked) {
-          t.signalState = "blinking";
-          t.signalTimer = 1.05; // 1.05s clear amber blink BEFORE moving
-        } else {
-          t.signalState = "done";
-        }
-      } else if (t.signalState === "blinking") {
-        t.signalTimer -= dt;
-        if (t.signalTimer <= 0) {
-          t.signalState = "moving";
-          t.lane = t.targetLane;
-        }
-      } else if (t.signalState === "moving") {
-        const targetX = (t.targetLane + 0.5) / LANE_COUNT;
-        const diff = targetX - t.xNorm;
-        const step = Math.sign(diff) * Math.min(Math.abs(diff), dt * 0.42);
-        t.xNorm += step;
-        if (Math.abs(targetX - t.xNorm) < 0.004) {
-          t.xNorm = targetX;
-          t.signalState = "done";
-        }
-      }
-
-      const tx = roadX + t.xNorm * roadW;
-      const ty = playerY - dDelta * PX_PER_METER;
-
-      // Slipstream check behind traffic
-      if (dDelta > 4.5 && dDelta < 18 && Math.abs(tx - playerX) < (car.w + t.w) * 0.45) {
-        draftingNow = true;
-      }
-
-      // Collision check (tight fair hitbox)
-      const hitX = Math.abs(tx - playerX) < (car.w + t.w) * 0.39;
-      const hitY = Math.abs(ty - playerY) < (car.h + t.h) * 0.41;
-      if (hitX && hitY && g.invuln <= 0 && !g.finished) {
-        handleCrash(playerX, playerY);
-        t.dist -= 8; // push away slightly
-      }
-
-      // Makas (Near-miss) check when passing closely
-      if (!t.nearMissed && dDelta < 0.5 && dDelta > -8 && !hitX) {
-        const gapX = Math.abs(tx - playerX) - (car.w + t.w) * 0.5;
-        if (gapX < 34) {
-          t.nearMissed = true;
-          g.nearMisses++;
-          g.combo++;
-          if (g.combo > g.maxCombo) g.maxCombo = g.combo;
-          g.comboTimer = 3.2;
-          const superMakas = gapX < 13;
-          const pts = (superMakas ? 220 : 120) * g.combo;
-          g.score += pts;
-          g.nitro = Math.min(100, g.nitro + (superMakas ? 14 : 9));
-          audio.playMakas(g.combo);
-          vibrate(superMakas ? [25, 20, 30] : 20);
-          addShockwave(playerX, playerY, superMakas ? "#f97316" : "#38bdf8", superMakas ? 82 : 58);
-          addSparks((playerX + tx) * 0.5, playerY - 10, superMakas ? "#fb923c" : "#38bdf8", 10);
-          addFloatText(
-            (superMakas ? "SÜPER MAKAS! " : "MAKAS! ") + "×" + g.combo + " +" + pts,
-            playerX,
-            playerY - 56,
-            superMakas ? "#fb923c" : "#38bdf8",
-            superMakas
-          );
-          if (superMakas && g.combo >= 3) {
-            g.hitStop = 0.03;
-            g.shake = 5;
-          }
-        }
-      }
-
-      // Despawn far behind
-      if (dDelta < -32) {
-        g.traffic.splice(i, 1);
-      }
-    }
-
-    // Opponent interpolation & slipstream behind opponent
-    if (gameType === "online" && g.opp.active) {
-      const lerpF = Math.min(1, dt * 11);
-      g.opp.xNorm += (g.opp.targetXNorm - g.opp.xNorm) * lerpF;
-      g.opp.dist += (g.opp.targetDist - g.opp.dist) * lerpF;
-      const oppDelta = g.opp.dist - g.dist;
-      const oppX = roadX + g.opp.xNorm * roadW;
-      if (oppDelta > 4.5 && oppDelta < 20 && Math.abs(oppX - playerX) < car.w * 0.95) {
-        draftingNow = true;
-      }
-    }
-
-    if (draftingNow && !g.finished) {
-      g.slipTimer += dt;
-      if (g.slipTimer > 0.25 && !g.slipstream) {
-        g.slipstream = true;
-        addFloatText("RÜZGAR TÜNELİ!", playerX, playerY - 72, "#38bdf8", false);
-      }
-    } else {
-      g.slipTimer = 0;
-      g.slipstream = false;
-    }
-
-    // Coins (Solo)
-    for (let i = g.coinsList.length - 1; i >= 0; i--) {
-      const c = g.coinsList[i];
-      const dDelta = c.dist - g.dist;
-      if (!c.taken) {
-        const cx = roadX + c.xNorm * roadW;
-        const cy = playerY - dDelta * PX_PER_METER;
-        if (Math.abs(cx - playerX) < 34 && Math.abs(cy - playerY) < 48) {
-          c.taken = true;
-          g.coins++;
-          g.score += 50;
-          audio.playCoin();
-          addSparks(cx, cy, "#facc15", 6);
-        }
-      }
-      if (dDelta < -20 || c.taken) g.coinsList.splice(i, 1);
-    }
-
-    // Gantries cleanup
-    for (let i = g.gantries.length - 1; i >= 0; i--) {
-      if (g.gantries[i].dist - g.dist < -25) g.gantries.splice(i, 1);
-    }
-
-    // Particles, shockwaves, floatTexts, skidMarks
-    for (let i = g.particles.length - 1; i >= 0; i--) {
-      const p = g.particles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.life -= dt;
-      if (p.life <= 0) g.particles.splice(i, 1);
-    }
-    for (let i = g.shockwaves.length - 1; i >= 0; i--) {
-      const s = g.shockwaves[i];
-      s.life -= dt * 2.6;
-      s.r = s.maxR * (1 - Math.max(0, s.life));
-      if (s.life <= 0) g.shockwaves.splice(i, 1);
-    }
-    for (let i = g.floatTexts.length - 1; i >= 0; i--) {
-      const f = g.floatTexts[i];
-      f.y -= dt * 52;
-      f.life -= dt * 1.15;
-      if (f.life <= 0) g.floatTexts.splice(i, 1);
-    }
-    for (let i = g.skidMarks.length - 1; i >= 0; i--) {
-      const sk = g.skidMarks[i];
-      sk.y += metersPerSec * PX_PER_METER * dt;
-      sk.life -= dt;
-      if (sk.life <= 0) g.skidMarks.splice(i, 1);
-    }
-
-    // Rain update
-    if (ZONES[g.zoneIdx].type === "bridge") {
-      for (const rd of g.rainDrops) {
-        rd.x -= dt * 110;
-        rd.y += dt * rd.s;
-        if (rd.y > viewH) { rd.y = -20; rd.x = Math.random() * (viewW + 140); }
-        if (rd.x < -30) rd.x = viewW + 30;
-      }
-    }
-
-    // Check 3 KM Race Finish in Online mode
-    if (gameType === "online" && onlineMode === "race" && !g.finished && g.dist >= RACE_DIST_M) {
-      g.finished = true;
-      g.finishTime = g.elapsed;
-      audio.playFinish(true);
-      vibrate([40, 30, 80]);
-      net.sendEvent("FINISH", {
-        finishTime: g.finishTime,
-        dist: g.dist,
-        score: Math.round(g.score),
-        maxSpeedKmh: Math.round(g.maxSpeedKmh),
-        nearMisses: g.nearMisses,
-        lives: g.lives,
-      });
-      checkOnlineMatchEnd();
-    }
-
-    // Broadcast online state ~18 Hz
-    const now = performance.now();
-    if (gameType === "online" && now - g.lastNetSend > 55) {
-      g.lastNetSend = now;
-      net.sendState({
-        x: Math.round(g.xNorm * 1000) / 1000,
-        d: Math.round(g.dist * 10) / 10,
-        s: Math.round(g.speedKmh),
-        n: g.nitroActive ? 1 : 0,
-        sc: Math.round(g.score),
-        l: g.lives,
-        c: g.invuln > 0 ? 1 : 0,
-        fin: g.finished ? 1 : 0,
-        ft: Math.round(g.finishTime * 100) / 100,
-        ms: Math.round(g.maxSpeedKmh),
-        nm: g.nearMisses,
-        car: onlineCar,
-        col: onlineColor,
-      });
-    }
-
-    // If finished in online race and waiting for opponent, auto-finish after 8s
-    if (gameType === "online" && g.finished && !g.opp.finished) {
-      g.waitResultTimer += dt;
-      if (g.waitResultTimer > 8) {
-        finishOnlineShowResult();
-      }
-    }
-
-    audio.updateEngine(g.speedKmh, g.nitroActive, g.slipstream);
-    updateHud();
-  }
-
-  function handleCrash(px, py) {
-    g.combo = 0;
-    g.shake = 14;
-    g.crashedFlash = 0.35;
-    addSparks(px, py, "#ef4444", 22);
-    addShockwave(px, py, "#ef4444", 90);
-    vibrate([60, 40, 80]);
-
-    if (g.shields > 0) {
-      g.shields--;
-      g.invuln = 1.6;
-      g.speedKmh = Math.max(115, g.speedKmh * 0.72);
-      audio.playCrash(true);
-      addFloatText("KALKAN KORUDU!", px, py - 50, "#38bdf8", true);
-      return;
-    }
-
-    audio.playCrash(false);
-
-    if (gameType === "online" && onlineMode === "race") {
-      // In 3 KM Kapışma, crashes cause speed drop + 1.4s blink (NO instant death!)
-      g.invuln = 1.45;
-      g.speedKmh = Math.max(85, g.speedKmh * 0.52);
-      addFloatText("ÇARPTIN! HIZ DÜŞTÜ", px, py - 50, "#f87171", true);
-      return;
-    }
-
-    // Survival or Solo
-    g.lives--;
-    g.invuln = 1.65;
-    g.speedKmh = Math.max(95, g.speedKmh * 0.58);
-    addFloatText("CAN KALDI: " + Math.max(0, g.lives), px, py - 50, "#f87171", true);
-
-    if (g.lives <= 0) {
-      if (gameType === "solo") {
-        finishSolo();
-      } else {
-        g.finished = true;
-        g.finishTime = g.elapsed;
-        net.sendEvent("FINISH", {
-          finishTime: g.finishTime,
-          dist: g.dist,
-          score: Math.round(g.score),
-          maxSpeedKmh: Math.round(g.maxSpeedKmh),
-          nearMisses: g.nearMisses,
-          lives: 0,
-        });
-        checkOnlineMatchEnd();
-      }
-    }
-  }
-
-  function checkOnlineMatchEnd() {
-    if (gameType !== "online" || screenMode !== "playing") return;
-    if (onlineMode === "race") {
-      // End as soon as both finish OR someone finishes and 3s grace / immediate if both done
-      if (g.finished && g.opp.finished) {
-        finishOnlineShowResult();
-      } else if (g.finished) {
-        showToast("Bitiş çizgisini geçtin! Rakip bekleniyor...", 2500);
-      } else if (g.opp.finished) {
-        showToast(g.opp.name + " bitişi geçti! Son sprint!", 2500);
-      }
-    } else {
-      // Survival: ends when both out of lives
-      if (g.finished && g.opp.finished) {
-        finishOnlineShowResult();
-      } else if (g.finished) {
-        showToast("Elendin! Rakibin sürüşü bekleniyor...", 2500);
-      } else if (g.opp.finished) {
-        showToast(g.opp.name + " elendi! Sen kazandın!", 2500);
-        g.finished = true;
-        g.finishTime = g.elapsed;
-        finishOnlineShowResult();
-      }
-    }
-  }
-
-  function finishSolo() {
-    g.active = false;
-    audio.playFinish(false);
-    const run = {
-      score: Math.round(g.score),
-      dist: Math.round(g.dist),
-      maxSpeed: Math.round(g.maxSpeedKmh),
-      nearMisses: g.nearMisses,
-      maxCombo: g.maxCombo,
-      coins: g.coins,
-      zoneReached: g.zoneReached,
-    };
-
-    const distBonusCoins = Math.floor(run.dist / 80);
-    let totalCoins = run.coins + distBonusCoins;
-    const newlyDone = [];
-    MISSIONS.forEach((m) => {
-      if (!save.completedMissions.includes(m.id) && m.check(run)) {
-        save.completedMissions.push(m.id);
-        totalCoins += m.reward;
-        newlyDone.push(m);
-      }
+      trackGrid.appendChild(el);
     });
 
-    save.coins += totalCoins;
-    if (run.score > save.bestScore) save.bestScore = run.score;
-    if (run.dist > save.bestDist) save.bestDist = run.dist;
-    persistSave();
-
-    $("resultBadge").textContent = "TEK KİŞİLİK SÜRÜŞ";
-    $("resultTitle").textContent = run.score >= save.bestScore ? "🏆 YENİ REKOR!" : "SÜRÜŞ TAMAMLANDI";
-    $("resultSubtitle").textContent = getCar(save.selectedCar).name + " · " + ZONES[run.zoneReached].name;
-
-    $("soloResultGrid").classList.remove("hidden");
-    $("onlineResultGrid").classList.add("hidden");
-    $("resScore").textContent = run.score.toLocaleString("tr-TR");
-    $("resDist").textContent = run.dist.toLocaleString("tr-TR") + " m";
-    $("resMaxSpd").textContent = run.maxSpeed + " km/s";
-    $("resMakas").textContent = String(run.nearMisses);
-    $("resZone").textContent = ZONES[run.zoneReached].name;
-    $("resCoins").textContent = "+" + totalCoins;
-
-    const mBox = $("resMissionsBox");
-    if (newlyDone.length > 0) {
-      mBox.innerHTML = "<strong>Tamamlanan Görevler:</strong><br>" + newlyDone.map((m) => "✅ " + m.label + " (+" + m.reward + " 🪙)").join("<br>");
-      mBox.classList.remove("hidden");
-    } else {
-      mBox.classList.add("hidden");
-    }
-
-    $("btnResultPrimary").textContent = "🔁 Tekrar Sür";
-    $("btnResultSecondary").textContent = "🔧 Garaj";
-    $("btnResultSecondary").classList.remove("hidden");
-    showScreen("result");
-  }
-
-  function finishOnlineShowResult() {
-    g.active = false;
-    let meWon = false;
-    let tie = false;
-    if (onlineMode === "race") {
-      const myT = g.finished ? g.finishTime : 9999;
-      const oppT = g.opp.finished ? g.opp.finishTime : 9999;
-      if (Math.abs(myT - oppT) < 0.05) tie = true;
-      else meWon = myT < oppT;
-    } else {
-      if (g.lives !== g.opp.lives) meWon = g.lives > g.opp.lives;
-      else if (Math.round(g.score) === Math.round(g.opp.score)) tie = true;
-      else meWon = g.score > g.opp.score;
-    }
-
-    audio.playFinish(meWon);
-
-    // Give small coin reward for playing online
-    save.coins += meWon ? 120 : 60;
-    persistSave();
-
-    $("resultBadge").textContent = onlineMode === "race" ? "3 KM KAPIŞMA SONUCU" : "HAYATTA KALMA DÜELLOSU";
-    $("resultTitle").textContent = tie ? "🤝 BERABERE!" : meWon ? "🏆 KAZANDIN!" : "🥈 " + (g.opp.name || "RAKİP") + " KAZANDI!";
-    $("resultSubtitle").textContent = meWon ? "+120 altın kazandın · Harika kapışma!" : "+60 altın kazandın · Rövanşa hazır mısın?";
-
-    $("soloResultGrid").classList.add("hidden");
-    $("resMissionsBox").classList.add("hidden");
-    $("onlineResultGrid").classList.remove("hidden");
-
-    $("podMe").classList.toggle("winner", meWon && !tie);
-    $("podOpp").classList.toggle("winner", !meWon && !tie);
-
-    $("podNameMe").textContent = (save.name || "Sen") + (meWon && !tie ? " 🏆" : "");
-    $("podCarMe").textContent = getCar(onlineCar).name;
-    $("podMainMe").textContent = onlineMode === "race"
-      ? (g.finished ? g.finishTime.toFixed(2) + " sn" : Math.round(g.dist) + " m")
-      : Math.round(g.dist) + " m";
-    $("podSpdMe").textContent = Math.round(g.maxSpeedKmh) + " km/s";
-    $("podMakasMe").textContent = String(g.nearMisses);
-    $("podScoreMe").textContent = Math.round(g.score).toLocaleString("tr-TR");
-
-    $("podNameOpp").textContent = (g.opp.name || "Rakip") + (!meWon && !tie ? " 🏆" : "");
-    $("podCarOpp").textContent = getCar(g.opp.car).name;
-    $("podMainOpp").textContent = onlineMode === "race"
-      ? (g.opp.finished ? g.opp.finishTime.toFixed(2) + " sn" : Math.round(g.opp.dist) + " m")
-      : Math.round(g.opp.dist) + " m";
-    $("podSpdOpp").textContent = Math.round(g.opp.maxSpeedKmh) + " km/s";
-    $("podMakasOpp").textContent = String(g.opp.nearMisses);
-    $("podScoreOpp").textContent = Math.round(g.opp.score).toLocaleString("tr-TR");
-
-    $("btnResultPrimary").textContent = "🔁 Tekrar Kapış (Aynı Oda)";
-    $("btnResultSecondary").classList.add("hidden");
-    showScreen("result");
-  }
-
-  // ===================== HUD UPDATE =====================
-  function updateHud() {
-    $("hudSpeed").textContent = String(Math.round(g.speedKmh));
-    $("hudZone").textContent = ZONES[g.zoneIdx].name.toUpperCase();
-    $("hudScore").textContent = Math.round(g.score).toLocaleString("tr-TR");
-
-    if (gameType === "online" && onlineMode === "race") {
-      $("hudDistLabel").textContent = "FİNİŞ";
-      $("hudDist").textContent = Math.min(RACE_DIST_M, Math.round(g.dist)) + " / 3000m";
-      const myPct = Math.min(100, (g.dist / RACE_DIST_M) * 100);
-      const oppPct = Math.min(100, (g.opp.dist / RACE_DIST_M) * 100);
-      $("raceMarkerMe").style.bottom = "calc(" + myPct + "% - 4px)";
-      $("raceMarkerOpp").style.bottom = "calc(" + oppPct + "% - 4px)";
-    } else {
-      $("hudDistLabel").textContent = "MESAFE";
-      $("hudDist").textContent = Math.round(g.dist).toLocaleString("tr-TR") + " m";
-    }
-
-    // Lives / Shields
-    const livesEl = $("hudLives");
-    if (gameType === "online" && onlineMode === "race") {
-      livesEl.textContent = "🏁";
-    } else {
-      livesEl.textContent = "❤️".repeat(Math.max(0, g.lives)) + "🛡️".repeat(Math.max(0, g.shields));
-    }
-
-    // Combo & Slipstream
-    const cEl = $("hudCombo");
-    if (g.combo >= 2) {
-      cEl.textContent = "×" + g.combo + " MAKAS KOMBOSU";
-      cEl.classList.remove("hidden");
-    } else {
-      cEl.classList.add("hidden");
-    }
-    $("hudSlipstream").classList.toggle("hidden", !g.slipstream);
-
-    // Nitro fill
-    $("nitroFill").style.height = Math.round(g.nitro) + "%";
-    $("btnNitro").classList.toggle("firing", g.nitroActive);
-
-    // Off-screen opponent delta badge
-    const oppBadge = $("hudOppDelta");
-    if (gameType === "online" && g.opp.active) {
-      const diffM = Math.round(g.opp.dist - g.dist);
-      if (Math.abs(diffM) > 28) {
-        oppBadge.classList.remove("hidden");
-        const oppLabel = (g.opp.name || "RAKİP").toUpperCase();
-        if (diffM > 0) {
-          oppBadge.textContent = oppLabel + " +" + diffM + "m ÖNDE ▲";
-          oppBadge.classList.remove("behind");
-        } else {
-          oppBadge.textContent = oppLabel + " " + diffM + "m GERİDE ▼";
-          oppBadge.classList.add("behind");
+    // Cars
+    carGrid.innerHTML = "";
+    CARS.forEach((c) => {
+      const el = document.createElement("div");
+      el.className = "car-card" + (c.id === selectedCarId ? " selected" : "");
+      el.innerHTML =
+        '<div class="car-card-name">' + c.name + '</div>' +
+        '<div class="car-card-tag">' + c.tag + '</div>';
+      el.addEventListener("click", () => {
+        selectedCarId = c.id;
+        localStorage.setItem("krd_drift_car", c.id);
+        renderMenuSelections();
+        if (net && net.connected) {
+          net.updatePresence({ car: selectedCarId });
+          refreshLobbyUI();
         }
-      } else {
-        oppBadge.classList.add("hidden");
-      }
-    } else {
-      oppBadge.classList.add("hidden");
-    }
-  }
-
-  // ===================== CRISP ZERO-BLUR RENDERING =====================
-  function rgb(arr, alpha = 1) {
-    const r = Math.round(arr[0]), gr = Math.round(arr[1]), b = Math.round(arr[2]);
-    return alpha < 1 ? "rgba(" + r + "," + gr + "," + b + "," + alpha + ")" : "rgb(" + r + "," + gr + "," + b + ")";
-  }
-
-  function rrect(x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
-  }
-
-  function drawBackgroundAndRoad() {
-    const zType = ZONES[g.zoneIdx].type;
-    const scrollPx = g.dist * PX_PER_METER;
-
-    // Sky / outer shoulder fill
-    ctx.fillStyle = rgb(g.shoulderRgb);
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    // Dawn warm horizon band in Şafak Virajı
-    if (zType === "dawn") {
-      const grad = ctx.createLinearGradient(0, 0, 0, viewH * 0.45);
-      grad.addColorStop(0, "#431407");
-      grad.addColorStop(0.55, "#7c2d12");
-      grad.addColorStop(1, rgb(g.shoulderRgb));
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, viewW, viewH * 0.45);
-    }
-
-    // Side city skyline / bridge cables / tunnel walls
-    drawSideScenery(zType, scrollPx);
-
-    // Main asphalt
-    ctx.fillStyle = rgb(g.roadRgb);
-    ctx.fillRect(roadX, 0, roadW, viewH);
-
-    // Crisp subtle tire-track polish lanes
-    ctx.fillStyle = "rgba(255,255,255,0.025)";
-    for (let i = 0; i < LANE_COUNT; i++) {
-      ctx.fillRect(roadX + i * laneW + laneW * 0.22, 0, laneW * 0.56, viewH);
-    }
-
-    // Rain road reflections (crisp vertical highlights, ZERO blur)
-    if (zType === "bridge") {
-      ctx.fillStyle = "rgba(103,232,249,0.07)";
-      const reflOff = scrollPx % 140;
-      for (let y = -140 + reflOff; y < viewH; y += 140) {
-        ctx.fillRect(roadX + 18, y, 16, 65);
-        ctx.fillRect(roadX + roadW - 34, y + 40, 16, 65);
-      }
-    }
-
-    // Red-white rumble strips on both borders
-    const rumbleH = 26;
-    const rumbleOff = scrollPx % (rumbleH * 2);
-    for (let y = -rumbleH * 2 + rumbleOff; y < viewH + rumbleH; y += rumbleH) {
-      const isRed = Math.floor((y - rumbleOff) / rumbleH) % 2 === 0;
-      ctx.fillStyle = isRed ? "#dc2626" : "#f8fafc";
-      ctx.fillRect(roadX - 9, y, 9, rumbleH);
-      ctx.fillRect(roadX + roadW, y, 9, rumbleH);
-    }
-
-    // Crisp neon side guardrails
-    ctx.fillStyle = rgb(g.railRgb);
-    ctx.fillRect(roadX - 12, 0, 3, viewH);
-    ctx.fillRect(roadX + roadW + 9, 0, 3, viewH);
-
-    // Dashed lane markings + cat's-eye road studs
-    const dashStep = 76;
-    const dashOff = scrollPx % dashStep;
-    for (let i = 1; i < LANE_COUNT; i++) {
-      const lx = roadX + i * laneW;
-      ctx.fillStyle = "rgba(248,250,252,0.52)";
-      for (let y = -dashStep + dashOff; y < viewH + dashStep; y += dashStep) {
-        ctx.fillRect(lx - 2, y, 4, 34);
-        // Cat's eye stud
-        ctx.fillStyle = zType === "tunnel" ? "#e879f9" : "#38bdf8";
-        ctx.fillRect(lx - 3, y + 48, 6, 6);
-        ctx.fillStyle = "rgba(248,250,252,0.52)";
-      }
-    }
-
-    // 3 KM Checkered Finish Line in Online Race mode
-    if (gameType === "online" && onlineMode === "race") {
-      const finishDelta = RACE_DIST_M - g.dist;
-      const fy = viewH * 0.77 - finishDelta * PX_PER_METER;
-      if (fy > -60 && fy < viewH + 60) {
-        const sq = 16;
-        const cols = Math.ceil(roadW / sq);
-        for (let r = 0; r < 3; r++) {
-          for (let c = 0; c < cols; c++) {
-            ctx.fillStyle = (r + c) % 2 === 0 ? "#ffffff" : "#090d16";
-            ctx.fillRect(roadX + c * sq, fy + r * sq, sq, sq);
-          }
-        }
-        ctx.fillStyle = "#facc15";
-        ctx.font = "900 14px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("🏁 3 KM FİNİŞ 🏁", roadX + roadW * 0.5, fy - 8);
-      }
-    }
-
-    // Skid marks
-    for (const sk of g.skidMarks) {
-      ctx.fillStyle = "rgba(0,0,0," + (sk.life * 0.7).toFixed(2) + ")";
-      ctx.fillRect(sk.x, sk.y, 4, 18);
-    }
-  }
-
-  function drawSideScenery(zType, scrollPx) {
-    const leftW = roadX - 14;
-    const rightX = roadX + roadW + 14;
-    const rightW = viewW - rightX;
-
-    // Roadside streetlight poles + crisp light pools
-    const poleStep = 210;
-    const poleOff = scrollPx % poleStep;
-    for (let y = -poleStep + poleOff; y < viewH + poleStep; y += poleStep) {
-      // Left lamp
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(roadX - 24, y - 2, 14, 4);
-      ctx.fillStyle = rgb(g.lampRgb);
-      ctx.fillRect(roadX - 14, y - 3, 6, 6);
-      // Right lamp
-      ctx.fillStyle = "#475569";
-      ctx.fillRect(roadX + roadW + 10, y - 2, 14, 4);
-      ctx.fillStyle = rgb(g.lampRgb);
-      ctx.fillRect(roadX + roadW + 8, y - 3, 6, 6);
-
-      // Crisp geometric light cone on asphalt edge (zero blur)
-      ctx.fillStyle = rgb(g.lampRgb, 0.08);
-      ctx.beginPath();
-      ctx.moveTo(roadX, y - 8);
-      ctx.lineTo(roadX + 54, y - 34);
-      ctx.lineTo(roadX + 54, y + 34);
-      ctx.lineTo(roadX, y + 8);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(roadX + roadW, y - 8);
-      ctx.lineTo(roadX + roadW - 54, y - 34);
-      ctx.lineTo(roadX + roadW - 54, y + 34);
-      ctx.lineTo(roadX + roadW, y + 8);
-      ctx.closePath();
-      ctx.fill();
-    }
-
-    if (leftW > 14) {
-      if (zType === "bridge") {
-        // 15 Temmuz Şehitler Köprüsü suspension cables & towers on margins
-        const towerStep = 420;
-        const tOff = (scrollPx * 0.55) % towerStep;
-        for (let y = -towerStep + tOff; y < viewH + towerStep; y += towerStep) {
-          ctx.fillStyle = "#1e293b";
-          ctx.fillRect(roadX - 38, y - 16, 20, 32);
-          ctx.fillRect(roadX + roadW + 18, y - 16, 20, 32);
-          ctx.strokeStyle = "#38bdf8";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(roadX - 28, y);
-          ctx.lineTo(roadX - 28, y + towerStep);
-          ctx.moveTo(roadX + roadW + 28, y);
-          ctx.lineTo(roadX + roadW + 28, y + towerStep);
-          ctx.stroke();
-        }
-      } else {
-        // City skyline buildings with lit windows (parallax)
-        const bStep = 130;
-        const bOff = (scrollPx * 0.45) % bStep;
-        let idx = Math.floor((scrollPx * 0.45) / bStep);
-        for (let y = -bStep + bOff; y < viewH + bStep; y += bStep) {
-          const bw = Math.min(leftW - 10, 36 + ((idx * 37) % 38));
-          const bh = 74 + ((idx * 23) % 34);
-          ctx.fillStyle = zType === "dawn" ? "#2e1624" : "#0b1220";
-          ctx.fillRect(roadX - 18 - bw, y, bw, bh);
-          ctx.fillRect(rightX + 4, y + 20, Math.min(rightW - 10, bw), bh);
-          // Crisp lit windows
-          ctx.fillStyle = zType === "dawn" ? "#fdba74" : "#38bdf8";
-          for (let wy = y + 10; wy < y + bh - 12; wy += 16) {
-            if ((idx + wy) % 3 !== 0) ctx.fillRect(roadX - 28, wy, 5, 6);
-            if ((idx + wy) % 2 === 0 && rightW > 24) ctx.fillRect(rightX + 12, wy + 20, 5, 6);
-          }
-          idx++;
-        }
-      }
-    }
-  }
-
-  function drawOverheadElements() {
-    const zType = ZONES[g.zoneIdx].type;
-    const scrollPx = g.dist * PX_PER_METER;
-    const playerY = viewH * 0.77;
-
-    // Tunnel overhead arch ribs
-    if (zType === "tunnel") {
-      const archStep = 175;
-      const archOff = scrollPx % archStep;
-      for (let y = -archStep + archOff; y < viewH + archStep; y += archStep) {
-        ctx.fillStyle = "rgba(15, 8, 30, 0.78)";
-        ctx.fillRect(roadX - 14, y, roadW + 28, 16);
-        ctx.fillStyle = "#e879f9";
-        ctx.fillRect(roadX + 12, y + 5, roadW - 24, 4);
-      }
-    }
-
-    // Highway overhead gantry signs
-    for (const ga of g.gantries) {
-      const dDelta = ga.dist - g.dist;
-      const gy = playerY - dDelta * PX_PER_METER;
-      if (gy < -60 || gy > viewH + 60) continue;
-
-      // Steel truss bar
-      ctx.fillStyle = "#334155";
-      ctx.fillRect(roadX - 18, gy - 4, roadW + 36, 8);
-      ctx.fillStyle = "#64748b";
-      ctx.fillRect(roadX - 18, gy - 4, roadW + 36, 2);
-
-      // Signboard
-      const sw = Math.min(roadW * 0.72, 240);
-      const sh = 38;
-      const sx = roadX + (roadW - sw) * 0.5;
-      const sy = gy - sh * 0.5;
-      ctx.fillStyle = ga.sign.bg;
-      ctx.strokeStyle = ga.sign.border;
-      ctx.lineWidth = 2;
-      rrect(sx, sy, sw, sh, 6);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "900 12px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(ga.sign.top, roadX + roadW * 0.5, sy + 16);
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "700 10px system-ui, sans-serif";
-      ctx.fillText(ga.sign.sub, roadX + roadW * 0.5, sy + 30);
-    }
-
-    // Rain streaks in Yağmurlu Köprü
-    if (zType === "bridge") {
-      ctx.strokeStyle = "rgba(186, 230, 253, 0.42)";
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (const rd of g.rainDrops) {
-        ctx.moveTo(rd.x, rd.y);
-        ctx.lineTo(rd.x - 4, rd.y + rd.l);
-      }
-      ctx.stroke();
-    }
-  }
-
-  function drawHeadlightCone(x, y, w, len, color = "rgba(254, 249, 195, 0.14)") {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x - w * 0.34, y);
-    ctx.lineTo(x - w * 1.15, y - len);
-    ctx.lineTo(x + w * 1.15, y - len);
-    ctx.lineTo(x + w * 0.34, y);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // ===================== TRAFFIC VEHICLE RENDERING =====================
-  function drawTrafficCar(t, x, y) {
-    const w = t.w, h = t.h;
-    const hw = w * 0.5, hh = h * 0.5;
-
-    // Headlight cone
-    drawHeadlightCone(x, y - hh + 2, w, 72, "rgba(254, 243, 199, 0.09)");
-
-    ctx.save();
-    ctx.translate(x, y);
-
-    // Crisp drop offset shadow (no blur)
-    ctx.fillStyle = "rgba(0,0,0,0.45)";
-    rrect(-hw + 3, -hh + 5, w, h, 8);
-    ctx.fill();
-
-    if (t.type === "tir") {
-      // Articulated TIR: trailer + cab
-      const cabH = 34;
-      const trailerH = h - cabH - 4;
-      // Trailer
-      ctx.fillStyle = "#e2e8f0";
-      rrect(-hw, -hh + cabH + 4, w, trailerH, 5);
-      ctx.fill();
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      // Roof ribs
-      ctx.fillStyle = "#cbd5e1";
-      for (let ry = -hh + cabH + 14; ry < hh - 12; ry += 16) {
-        ctx.fillRect(-hw + 4, ry, w - 8, 3);
-      }
-      // Rear red-white chevrons
-      ctx.fillStyle = "#dc2626";
-      ctx.fillRect(-hw + 3, hh - 7, w - 6, 4);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(-hw + 12, hh - 7, 8, 4);
-      ctx.fillRect(hw - 20, hh - 7, 8, 4);
-      // Cab
-      ctx.fillStyle = "#1e3a8a";
-      rrect(-hw + 2, -hh, w - 4, cabH, 6);
-      ctx.fill();
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(-hw + 6, -hh + 6, w - 12, 11);
-    } else {
-      // Body
-      ctx.fillStyle = t.color;
-      rrect(-hw, -hh, w, h, t.type === "dolmus" ? 7 : 10);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(15,23,42,0.7)";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Windshield & rear glass
-      ctx.fillStyle = "#0f172a";
-      rrect(-hw + 5, -hh + 13, w - 10, 15, 3);
-      ctx.fill();
-      rrect(-hw + 6, hh - 22, w - 12, 11, 3);
-      ctx.fill();
-
-      // Type-specific Turkish details
-      if (t.type === "taxi") {
-        // Checkered side stripe & roof TAKSİ sign
-        ctx.fillStyle = "#18181b";
-        ctx.fillRect(-hw + 2, -4, 4, 8);
-        ctx.fillRect(hw - 6, -4, 4, 8);
-        ctx.fillStyle = "#fef08a";
-        ctx.strokeStyle = "#18181b";
-        ctx.lineWidth = 1.5;
-        rrect(-10, -7, 20, 10, 2);
-        ctx.fill();
-        ctx.stroke();
-      } else if (t.type === "dolmus") {
-        // Blue İstanbul minibüs stripe & roof vent
-        ctx.fillStyle = "#0284c7";
-        ctx.fillRect(-hw + 1, -hh + 30, w - 2, 6);
-        ctx.fillStyle = "#cbd5e1";
-        ctx.fillRect(-8, -4, 16, 12);
-      } else if (t.type === "police") {
-        // Blue hood/trunk stripes + flashing crisp red/blue roof lightbar
-        ctx.fillStyle = "#1d4ed8";
-        ctx.fillRect(-hw + 2, -hh + 2, w - 4, 10);
-        ctx.fillRect(-hw + 2, hh - 10, w - 4, 8);
-        const flash = Math.floor(performance.now() / 130) % 2 === 0;
-        ctx.fillStyle = flash ? "#ef4444" : "#3b82f6";
-        ctx.fillRect(-13, -5, 12, 6);
-        ctx.fillStyle = flash ? "#3b82f6" : "#ef4444";
-        ctx.fillRect(1, -5, 12, 6);
-      }
-    }
-
-    // Taillights
-    ctx.fillStyle = "#ef4444";
-    ctx.fillRect(-hw + 3, hh - 4, 9, 4);
-    ctx.fillRect(hw - 12, hh - 4, 9, 4);
-
-    // Blinking amber turn signal BEFORE lane change!
-    if (t.signalState === "blinking" || t.signalState === "moving") {
-      const blinkOn = Math.floor(performance.now() / 150) % 2 === 0;
-      if (blinkOn) {
-        const goLeft = t.targetLane < t.lane;
-        const sx = goLeft ? -hw - 2 : hw - 7;
-        ctx.fillStyle = "#fbbf24";
-        ctx.fillRect(sx, hh - 8, 9, 7);
-        ctx.fillRect(sx, -hh + 2, 9, 7);
-      }
-    }
-
-    ctx.restore();
-  }
-
-  // ===================== PLAYER & OPPONENT CAR RENDERING =====================
-  function drawPlayerCar(carId, colorId, x, y, steerAngle, nitroActive, invulnBlink, label, emote) {
-    const car = getCar(carId);
-    const liv = getLivery(colorId);
-    const w = car.w, h = car.h;
-    const hw = w * 0.5, hh = h * 0.5;
-
-    if (invulnBlink && Math.floor(performance.now() / 80) % 2 === 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.45;
-    } else {
-      ctx.save();
-    }
-
-    // Headlight cone
-    drawHeadlightCone(x, y - hh + 4, w, nitroActive ? 170 : 135, nitroActive ? "rgba(56, 189, 248, 0.18)" : "rgba(254, 249, 195, 0.15)");
-
-    ctx.translate(x, y);
-    ctx.rotate(steerAngle);
-
-    // Dual Nitro flames (crisp polygons, ZERO blur)
-    if (nitroActive) {
-      const fl = 24 + Math.random() * 20;
-      [-9, 9].forEach((ex) => {
-        ctx.fillStyle = "#38bdf8";
-        ctx.beginPath();
-        ctx.moveTo(ex - 5, hh - 1);
-        ctx.lineTo(ex, hh + fl);
-        ctx.lineTo(ex + 5, hh - 1);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.fillStyle = "#fef08a";
-        ctx.beginPath();
-        ctx.moveTo(ex - 2.5, hh - 1);
-        ctx.lineTo(ex, hh + fl * 0.55);
-        ctx.lineTo(ex + 2.5, hh - 1);
-        ctx.closePath();
-        ctx.fill();
       });
-    }
-
-    // Hard offset shadow
-    ctx.fillStyle = "rgba(0,0,0,0.52)";
-    rrect(-hw + 3, -hh + 6, w, h, 10);
-    ctx.fill();
-
-    // Turning front wheels
-    const wheelAng = steerAngle * 1.6;
-    [
-      [-hw - 2, -hh + 16, true],
-      [hw - 4, -hh + 16, true],
-      [-hw - 2, hh - 22, false],
-      [hw - 4, hh - 22, false],
-    ].forEach(([wx, wy, isFront]) => {
-      ctx.save();
-      ctx.translate(wx + 3, wy + 7);
-      if (isFront) ctx.rotate(wheelAng);
-      ctx.fillStyle = "#090d16";
-      ctx.fillRect(-3.5, -7.5, 7, 15);
-      ctx.restore();
+      carGrid.appendChild(el);
     });
 
-    // Metallic body gradient
-    const bodyGrad = ctx.createLinearGradient(-hw, 0, hw, 0);
-    bodyGrad.addColorStop(0, liv.dark);
-    bodyGrad.addColorStop(0.28, liv.mid);
-    bodyGrad.addColorStop(0.5, liv.light);
-    bodyGrad.addColorStop(0.72, liv.mid);
-    bodyGrad.addColorStop(1, liv.dark);
-
-    if (car.id === "proto") {
-      // Open-wheel F1 Proto
-      // Front aero wing
-      ctx.fillStyle = liv.accent;
-      ctx.fillRect(-hw - 3, -hh, w + 6, 8);
-      // Suspension arms
-      ctx.strokeStyle = "#cbd5e1";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-hw, -hh + 20); ctx.lineTo(hw, -hh + 20);
-      ctx.moveTo(-hw, hh - 16); ctx.lineTo(hw, hh - 16);
-      ctx.stroke();
-      // Tapered nose & sidepods
-      ctx.fillStyle = bodyGrad;
-      ctx.beginPath();
-      ctx.moveTo(0, -hh + 2);
-      ctx.lineTo(hw * 0.55, -hh + 24);
-      ctx.lineTo(hw * 0.92, -4);
-      ctx.lineTo(hw * 0.78, hh - 10);
-      ctx.lineTo(-hw * 0.78, hh - 10);
-      ctx.lineTo(-hw * 0.92, -4);
-      ctx.lineTo(-hw * 0.55, -hh + 24);
-      ctx.closePath();
-      ctx.fill();
-      // Cockpit + Halo
-      ctx.fillStyle = "#090d16";
-      rrect(-6, -12, 12, 24, 5);
-      ctx.fill();
-      ctx.strokeStyle = liv.accent;
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      // Rear aero wing + flashing rain light
-      ctx.fillStyle = "#0f172a";
-      ctx.fillRect(-hw - 1, hh - 11, w + 2, 9);
-      ctx.fillStyle = Math.floor(performance.now() / 160) % 2 === 0 ? "#ef4444" : "#7f1d1d";
-      ctx.fillRect(-2.5, hh - 3, 5, 4);
-    } else {
-      // Main chassis (Doblo, R34, GT3)
-      const rad = car.id === "doblo" ? 8 : 11;
-      ctx.fillStyle = bodyGrad;
-      rrect(-hw, -hh, w, h, rad);
-      ctx.fill();
-      ctx.strokeStyle = "#0f172a";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      // Windshield with crisp diagonal reflection
-      ctx.fillStyle = "#0b1324";
-      rrect(-hw + 5, -hh + 15, w - 10, 16, 4);
-      ctx.fill();
-      ctx.fillStyle = "rgba(186,230,253,0.28)";
-      ctx.beginPath();
-      ctx.moveTo(-hw + 8, -hh + 16);
-      ctx.lineTo(-hw + 16, -hh + 16);
-      ctx.lineTo(-hw + 10, -hh + 30);
-      ctx.lineTo(-hw + 6, -hh + 30);
-      ctx.closePath();
-      ctx.fill();
-
-      // Rear window
-      ctx.fillStyle = "#0b1324";
-      rrect(-hw + 6, hh - 24, w - 12, 11, 3);
-      ctx.fill();
-
-      if (car.id === "doblo") {
-        // KRD Doblo Turbo: roof rack rails + hood intercooler scoop
-        ctx.fillStyle = "#334155";
-        ctx.fillRect(-hw + 6, -hh + 35, 3, 24);
-        ctx.fillRect(hw - 9, -hh + 35, 3, 24);
-        ctx.fillRect(-hw + 6, -hh + 40, w - 12, 2.5);
-        ctx.fillRect(-hw + 6, -hh + 52, w - 12, 2.5);
-        // Turbo scoop
-        ctx.fillStyle = liv.accent;
-        ctx.fillRect(-7, -hh + 6, 14, 5);
-        // Vertical van taillights
-        ctx.fillStyle = "#ef4444";
-        ctx.fillRect(-hw + 2, hh - 10, 5, 9);
-        ctx.fillRect(hw - 7, hh - 10, 5, 9);
-      } else if (car.id === "r34") {
-        // Skyline R34: hood vents + rear wing + iconic quad round taillights
-        ctx.fillStyle = "#0f172a";
-        ctx.fillRect(-10, -hh + 6, 6, 6);
-        ctx.fillRect(4, -hh + 6, 6, 6);
-        // Rear wing
-        ctx.fillStyle = liv.dark;
-        ctx.fillRect(-hw + 1, hh - 11, w - 2, 5);
-        // Iconic 4 round taillights
-        ctx.fillStyle = "#ef4444";
-        [-13, -6, 6, 13].forEach((lx) => {
-          ctx.beginPath();
-          ctx.arc(lx, hh - 3, 2.8, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      } else if (car.id === "gt3") {
-        // 911 GT3 RS: racing stripe + swan-neck wing + full-width LED lightbar
-        ctx.fillStyle = liv.accent;
-        ctx.fillRect(-4, -hh + 2, 8, h - 4);
-        // Swan-neck wing
-        ctx.fillStyle = "#090d16";
-        ctx.fillRect(-hw - 2, hh - 12, w + 4, 6);
-        // Full-width red LED bar
-        ctx.fillStyle = "#ef4444";
-        ctx.fillRect(-hw + 3, hh - 4, w - 6, 3.5);
-      }
-    }
-
-    // Crisp headlights
-    ctx.fillStyle = "#fef9c3";
-    ctx.fillRect(-hw + 4, -hh + 1, 7, 3.5);
-    ctx.fillRect(hw - 11, -hh + 1, 7, 3.5);
-
-    ctx.restore();
-
-    // Name badge & Horn Emote (non-rotated)
-    if (label) {
-      ctx.save();
-      ctx.font = "900 11px system-ui, sans-serif";
-      const tw = ctx.measureText(label).width + 14;
-      ctx.fillStyle = "rgba(9, 13, 22, 0.9)";
-      ctx.strokeStyle = "#f97316";
-      ctx.lineWidth = 1.5;
-      rrect(x - tw * 0.5, y - hh - 26, tw, 18, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#ffffff";
-      ctx.textAlign = "center";
-      ctx.fillText(label, x, y - hh - 13);
-      ctx.restore();
-    }
-
-    if (emote) {
-      ctx.save();
-      ctx.font = "22px system-ui, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(emote, x, y - hh - 34);
-      ctx.restore();
-    }
+    // Colors
+    colorGrid.innerHTML = "";
+    COLORS.forEach((col) => {
+      const el = document.createElement("button");
+      el.className = "color-swatch" + (col.id === selectedColorId ? " selected" : "");
+      el.style.background = col.hex;
+      el.title = col.name;
+      el.addEventListener("click", () => {
+        selectedColorId = col.id;
+        localStorage.setItem("krd_drift_color", col.id);
+        renderMenuSelections();
+        if (net && net.connected) {
+          net.updatePresence({ color: selectedColorId });
+          refreshLobbyUI();
+        }
+      });
+      colorGrid.appendChild(el);
+    });
   }
 
-  // ===================== MAIN RENDER =====================
-  function render() {
-    ctx.save();
-    if (g.shake > 0.5) {
-      ctx.translate((Math.random() - 0.5) * g.shake, (Math.random() - 0.5) * g.shake);
-    }
-
-    drawBackgroundAndRoad();
-
-    const playerY = viewH * 0.77;
-    const playerX = roadX + g.xNorm * roadW;
-
-    if (screenMode === "playing") {
-      // Coins
-      for (const c of g.coinsList) {
-        if (c.taken) continue;
-        const cx = roadX + c.xNorm * roadW;
-        const cy = playerY - (c.dist - g.dist) * PX_PER_METER;
-        if (cy < -20 || cy > viewH + 20) continue;
-        ctx.fillStyle = "#facc15";
-        ctx.strokeStyle = "#854d0e";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#fef9c3";
-        ctx.fillRect(cx - 2, cy - 4, 4, 8);
-      }
-
-      // Traffic cars
-      for (const t of g.traffic) {
-        const tx = roadX + t.xNorm * roadW;
-        const ty = playerY - (t.dist - g.dist) * PX_PER_METER;
-        if (ty < -160 || ty > viewH + 160) continue;
-        drawTrafficCar(t, tx, ty);
-      }
-
-      // Opponent car (if within visible highway range)
-      if (gameType === "online" && g.opp.active) {
-        const oppDelta = g.opp.dist - g.dist;
-        const oppY = playerY - oppDelta * PX_PER_METER;
-        if (oppY > -140 && oppY < viewH + 140) {
-          const oppX = roadX + g.opp.xNorm * roadW;
-          drawPlayerCar(
-            g.opp.car,
-            g.opp.color,
-            oppX,
-            oppY,
-            0,
-            g.opp.nitroActive,
-            g.opp.crashed,
-            g.opp.name || "Rakip",
-            g.opp.hornTimer > 0 ? g.opp.hornEmote : ""
-          );
-        }
-      }
-
-      // Slipstream crisp wind lines around player
-      if (g.slipstream) {
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.72)";
-        ctx.lineWidth = 2;
-        const tNow = (performance.now() * 0.4) % 40;
-        [-28, -20, 20, 28].forEach((ox) => {
-          ctx.beginPath();
-          ctx.moveTo(playerX + ox, playerY - 60 + tNow);
-          ctx.lineTo(playerX + ox, playerY - 22 + tNow);
-          ctx.stroke();
-        });
-      }
-
-      // Shockwaves
-      for (const s of g.shockwaves) {
-        ctx.strokeStyle = s.color;
-        ctx.globalAlpha = Math.max(0, s.life);
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-      }
-
-      // Player car
-      const myCarId = gameType === "online" ? onlineCar : save.selectedCar;
-      const myColorId = gameType === "online" ? onlineColor : save.selectedColor;
-      drawPlayerCar(
-        myCarId,
-        myColorId,
-        playerX,
-        playerY,
-        g.steerAngle,
-        g.nitroActive,
-        g.invuln > 0,
-        null,
-        g.hornTimer > 0 ? g.hornEmote : ""
+  soloModeToggle.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      selectedMode = btn.dataset.mode;
+      soloModeToggle.querySelectorAll(".mode-btn").forEach((b) =>
+        b.classList.toggle("active", b.dataset.mode === selectedMode)
       );
+    });
+  });
 
-      // Shield ring around player
-      if (g.shields > 0) {
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(playerX, playerY, 32, 52, 0, 0, Math.PI * 2);
-        ctx.stroke();
+  // Room track toggle
+  function buildRoomTrackToggle() {
+    roomTrackToggle.innerHTML = "";
+    TRACK_DEFS.forEach((t) => {
+      const btn = document.createElement("button");
+      btn.className = "mode-btn" + (t.id === selectedTrackId ? " active" : "");
+      btn.dataset.track = t.id;
+      btn.textContent = t.name;
+      btn.addEventListener("click", () => {
+        if (!net.isHost) return;
+        selectedTrackId = t.id;
+        currentTrack = TRACKS[t.id];
+        buildRoomTrackToggle();
+        net.updatePresence({ track: selectedTrackId });
+        net.sendEvent("settings", { mode: selectedMode, track: selectedTrackId });
+      });
+      roomTrackToggle.appendChild(btn);
+    });
+  }
+
+  roomModeToggle.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!net.isHost) return;
+      selectedMode = btn.dataset.mode;
+      roomModeToggle.querySelectorAll(".mode-btn").forEach((b) =>
+        b.classList.toggle("active", b.dataset.mode === selectedMode)
+      );
+      net.updatePresence({ mode: selectedMode });
+      net.sendEvent("settings", { mode: selectedMode, track: selectedTrackId });
+    });
+  });
+
+  renderMenuSelections();
+  buildRoomTrackToggle();
+
+  // ===================== NETWORKING (MQTT-WSS) =====================
+  const net = new window.KRDNet({
+    onStatus(status, text) {
+      netStatusText.textContent = text;
+      netStatusDot.className = "status-dot " + (status === "online" ? "online" : status === "error" ? "error" : "");
+    },
+    onOpponentChange(opponent, isNew) {
+      if (opponent && isNew) {
+        showToast((opponent.name || "Kardeşin") + " odaya katıldı!");
+        if (net.isHost) {
+          net.sendEvent("settings", { mode: selectedMode, track: selectedTrackId });
+        }
+      } else if (!opponent && (phase === "lobby" || phase === "playing")) {
+        showToast("Rakip odadan ayrıldı.");
       }
-
-      // Sparks / particles
-      for (const p of g.particles) {
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-        ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
-      }
-      ctx.globalAlpha = 1;
-
-      // Overhead arches, gantry signs, rain
-      drawOverheadElements();
-
-      // Nitro speed lines at screen edges
-      if (g.nitroActive) {
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
-        ctx.lineWidth = 2;
-        for (let i = 0; i < 8; i++) {
-          const sx = i < 4 ? 10 + i * 16 : viewW - 10 - (i - 4) * 16;
-          const sy = ((performance.now() * 1.4 + i * 130) % (viewH + 120)) - 60;
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(sx, sy + 55);
-          ctx.stroke();
+      if (opponent && !net.isHost) {
+        if (opponent.mode) selectedMode = opponent.mode;
+        if (opponent.track && TRACKS[opponent.track]) {
+          selectedTrackId = opponent.track;
+          currentTrack = TRACKS[selectedTrackId];
         }
       }
-
-      // Floating callout texts
-      for (const f of g.floatTexts) {
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, f.life);
-        ctx.font = (f.big ? "900 18px" : "900 14px") + " system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#090d16";
-        ctx.fillText(f.text, f.x + 1.5, f.y + 1.5);
-        ctx.fillStyle = f.color;
-        ctx.fillText(f.text, f.x, f.y);
-        ctx.restore();
+      refreshLobbyUI();
+    },
+    onEvent(ev) {
+      if (ev.type === "settings" && !net.isHost) {
+        if (ev.mode) selectedMode = ev.mode;
+        if (ev.track && TRACKS[ev.track]) {
+          selectedTrackId = ev.track;
+          currentTrack = TRACKS[selectedTrackId];
+        }
+        refreshLobbyUI();
+      } else if (ev.type === "start") {
+        selectedMode = ev.mode || selectedMode;
+        if (ev.track && TRACKS[ev.track]) {
+          selectedTrackId = ev.track;
+          currentTrack = TRACKS[selectedTrackId];
+        }
+        startRace(true);
+      } else if (ev.type === "horn") {
+        audio.playHorn();
+        if (opp) {
+          hornWaves.push({ x: opp.x, y: opp.y, r: 16, alpha: 0.9 });
+          addCallout(opp.x, opp.y - 34, "BEEP!", "#e0a44f");
+        }
+      } else if (ev.type === "emote") {
+        if (opp && ev.emote) {
+          addCallout(opp.x, opp.y - 42, ev.emote, "#ffffff", 24);
+        }
+      } else if (ev.type === "finish") {
+        if (opp) {
+          opp.finished = true;
+          opp.totalScore = ev.score ?? opp.totalScore;
+          opp.bestDrift = ev.bestDrift ?? opp.bestDrift;
+          opp.finishTime = ev.time ?? raceElapsed;
+        }
+      } else if (ev.type === "rematch") {
+        if (phase === "result" || phase === "video") {
+          hideVideoOverlay(false);
+          startRace(true);
+        }
       }
-
-      // Crash red border flash
-      if (g.crashedFlash > 0) {
-        ctx.strokeStyle = "rgba(239, 68, 68, " + (g.crashedFlash * 2).toFixed(2) + ")";
-        ctx.lineWidth = 14;
-        ctx.strokeRect(0, 0, viewW, viewH);
+    },
+    onState(st) {
+      if (!opp) {
+        opp = createCarState(st.car || "r34", st.col || "terracotta", st.name || "Kardeşin", false);
       }
+      oppTarget = {
+        x: st.x,
+        y: st.y,
+        angle: st.a,
+        vx: st.vx || 0,
+        vy: st.vy || 0,
+        drifting: !!st.dr,
+        nitroActive: !!st.ni,
+        totalScore: st.sc || 0,
+        activeDrift: st.ad || 0,
+        combo: st.co || 1,
+        lap: st.lap || 1,
+        finished: !!st.fin,
+        carId: st.car || opp.carId,
+        colorId: st.col || opp.colorId,
+        name: st.name || opp.name,
+      };
+    },
+  });
+
+  function getRoomUrl() {
+    const u = new URL(window.location.href);
+    u.searchParams.set("oda", net.roomCode);
+    return u.toString();
+  }
+
+  function refreshLobbyUI() {
+    meCardName.textContent = getPlayerName();
+    meCardCar.textContent = getCarSpec(selectedCarId).name;
+
+    const o = net.opponent;
+    if (o) {
+      oppCardName.textContent = o.name || "Kardeşin";
+      oppCardName.classList.remove("waiting");
+      oppCardCar.textContent = getCarSpec(o.car).name;
     } else {
-      // Demo car cruising smoothly behind menus
-      drawPlayerCar(save.selectedCar, save.selectedColor, roadX + roadW * 0.5, playerY, 0, false, false, null, "");
+      oppCardName.textContent = "Bekleniyor...";
+      oppCardName.classList.add("waiting");
+      oppCardCar.textContent = "Linki at, katılsın";
     }
 
-    ctx.restore();
-  }
-
-  function loop(now) {
-    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrame) / 1000));
-    lastFrame = now;
-    update(dt);
-    render();
-    requestAnimationFrame(loop);
-  }
-
-  // ===================== CONTROLS =====================
-  function triggerHorn() {
-    if (screenMode !== "playing" || gameType !== "online") return;
-    const emote = HORN_EMOTES[hornEmoteIdx % HORN_EMOTES.length];
-    hornEmoteIdx++;
-    g.hornTimer = 1.4;
-    g.hornEmote = emote;
-    audio.playHorn();
-    vibrate(20);
-    net.sendEvent("HORN", { emote });
-  }
-
-  window.addEventListener("keydown", (e) => {
-    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
-    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
-    if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") keys.nitro = true;
-    if (e.code === "KeyH") triggerHorn();
-  });
-  window.addEventListener("keyup", (e) => {
-    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
-    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
-    if (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight") keys.nitro = false;
-  });
-
-  // Silky-smooth mobile touch-drag steering anywhere on canvas
-  canvas.addEventListener("pointerdown", (e) => {
-    if (screenMode !== "playing") return;
-    audio.ensure();
-    touch.active = true;
-    touch.id = e.pointerId;
-    touch.lastX = e.clientX;
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener("pointermove", (e) => {
-    if (!touch.active || e.pointerId !== touch.id || screenMode !== "playing") return;
-    const dx = e.clientX - touch.lastX;
-    touch.lastX = e.clientX;
-    const deltaNorm = (dx / roadW) * 1.28;
-    g.xNorm += deltaNorm;
-    g.vxNorm = Math.max(-1.6, Math.min(1.6, deltaNorm * 28));
-  });
-  function endTouch(e) {
-    if (e.pointerId === touch.id) {
-      touch.active = false;
-      touch.id = null;
+    if (net.isHost) {
+      hostSettings.classList.remove("hidden");
+      guestSettingsInfo.classList.add("hidden");
+      roomModeToggle.querySelectorAll(".mode-btn").forEach((b) =>
+        b.classList.toggle("active", b.dataset.mode === selectedMode)
+      );
+      buildRoomTrackToggle();
+      btnStartOnline.disabled = !o;
+      btnStartOnline.textContent = o ? "Yarışı Başlat!" : "Kardeşin Bekleniyor...";
+    } else {
+      hostSettings.classList.add("hidden");
+      guestSettingsInfo.classList.remove("hidden");
+      const modeTxt = selectedMode === "timed" ? "60sn Drift Kapışması" : "3 Tur Drift Yarışı";
+      guestRoomSummary.textContent = getTrackDef(selectedTrackId).name + " · " + modeTxt;
+      btnStartOnline.disabled = true;
+      btnStartOnline.textContent = o ? "Oda Sahibinin Başlatması Bekleniyor..." : "Odaya Bağlanıyor...";
     }
   }
-  canvas.addEventListener("pointerup", endTouch);
-  canvas.addEventListener("pointercancel", endTouch);
 
-  // Nitro button hold
-  const btnNitro = $("btnNitro");
-  btnNitro.addEventListener("pointerdown", (e) => { e.stopPropagation(); audio.ensure(); nitroBtnHeld = true; btnNitro.classList.add("active"); });
-  btnNitro.addEventListener("pointerup", (e) => { e.stopPropagation(); nitroBtnHeld = false; btnNitro.classList.remove("active"); });
-  btnNitro.addEventListener("pointerleave", () => { nitroBtnHeld = false; btnNitro.classList.remove("active"); });
-  btnNitro.addEventListener("pointercancel", () => { nitroBtnHeld = false; btnNitro.classList.remove("active"); });
+  function openRoom(code, asHost) {
+    phase = "lobby";
+    menuOverlay.classList.add("hidden");
+    lobbyOverlay.classList.remove("hidden");
+    lobbyChoice.classList.add("hidden");
+    lobbyRoom.classList.remove("hidden");
+    roomCodeDisplay.textContent = code;
 
-  // Horn button
-  $("btnHorn").addEventListener("pointerdown", (e) => { e.stopPropagation(); triggerHorn(); });
+    net.join(code, asHost, {
+      name: getPlayerName(),
+      car: selectedCarId,
+      color: selectedColorId,
+      mode: selectedMode,
+      track: selectedTrackId,
+    });
+    refreshLobbyUI();
+  }
 
-  // ===================== BUTTON WIRING =====================
-  $("playerNameInput").addEventListener("input", (e) => {
-    save.name = e.target.value.trim().slice(0, 14) || "Sürücü";
-    persistSave();
+  // ===================== BUTTON EVENTS =====================
+  btnPlaySolo.addEventListener("click", () => {
+    audio.ensure();
+    startRace(false);
   });
 
-  $("btnMenuMute").onclick = () => { audio.toggleMute(); updateMuteButtons(); };
-  $("btnHudMute").onclick = () => { audio.toggleMute(); updateMuteButtons(); };
-
-  $("btnPlaySolo").onclick = () => { audio.ensure(); startSolo(); };
-  $("btnOpenGarage").onclick = () => showScreen("garage");
-  $("btnGarageBack").onclick = () => showScreen("menu");
-
-  $("btnPlayOnline").onclick = () => {
+  btnOpenOnline.addEventListener("click", () => {
     audio.ensure();
-    showScreen("online");
-  };
+    phase = "lobby";
+    menuOverlay.classList.add("hidden");
+    lobbyOverlay.classList.remove("hidden");
+    lobbyChoice.classList.remove("hidden");
+    lobbyRoom.classList.add("hidden");
+  });
 
-  $("btnOnlineBack").onclick = () => {
+  btnCloseLobby.addEventListener("click", () => {
     net.leave();
-    currentRoomCode = null;
-    showScreen("menu");
-  };
-
-  $("btnCreateRoom").onclick = () => {
-    enterOnlineRoom(KRDNet.generateCode(), true);
-  };
-
-  $("btnJoinRoom").onclick = () => {
-    enterOnlineRoom($("roomCodeInput").value, false);
-  };
-
-  $("roomCodeInput").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") enterOnlineRoom($("roomCodeInput").value, false);
+    lobbyOverlay.classList.add("hidden");
+    menuOverlay.classList.remove("hidden");
+    phase = "menu";
   });
 
-  $("btnModeRace").onclick = () => {
-    if (!net.isHost) return;
-    onlineMode = "race";
-    net.sendEvent("MODE", { mode: onlineMode });
-    renderLobby();
-  };
-  $("btnModeSurvival").onclick = () => {
-    if (!net.isHost) return;
-    onlineMode = "survival";
-    net.sendEvent("MODE", { mode: onlineMode });
-    renderLobby();
-  };
+  btnCreateRoom.addEventListener("click", () => {
+    const code = window.KRDNet.generateCode();
+    openRoom(code, true);
+  });
 
-  $("btnToggleReady").onclick = () => {
-    onlineReady = !onlineReady;
-    net.updatePresence({ ready: onlineReady });
-    renderLobby();
-  };
-
-  $("btnStartOnline").onclick = () => {
-    if (!net.isHost || !net.opponent) return;
-    const seed = Math.floor(Math.random() * 900000) + 100000;
-    net.sendEvent("START", { seed, mode: onlineMode, startAt: Date.now() + 250 });
-    startOnlineMatch(seed);
-  };
-
-  $("btnCopyLink").onclick = async () => {
-    const url = getInviteUrl();
-    try {
-      await navigator.clipboard.writeText(url);
-      showToast("Davet linki kopyalandı!");
-    } catch {
-      prompt("Linki kopyala:", url);
+  btnJoinRoom.addEventListener("click", () => {
+    const code = window.KRDNet.normalizeCode(joinCodeInput.value);
+    if (code.length < 3) {
+      showToast("Geçerli bir oda kodu gir.");
+      return;
     }
-  };
+    openRoom(code, false);
+  });
 
-  $("btnShareLink").onclick = async () => {
-    const url = getInviteUrl();
-    const shareData = {
-      title: "KRD Turbo: Gece Otoyolu",
-      text: "Gel otoyolda kapışalım! Oda kodu: " + currentRoomCode,
-      url,
-    };
+  btnLeaveRoom.addEventListener("click", () => {
+    net.leave();
+    lobbyRoom.classList.add("hidden");
+    lobbyChoice.classList.remove("hidden");
+  });
+
+  btnCopyLink.addEventListener("click", async () => {
+    const link = getRoomUrl();
+    try {
+      await navigator.clipboard.writeText(link);
+      showToast("Oda linki kopyalandı!");
+    } catch {
+      showToast("Oda Kodu: " + net.roomCode);
+    }
+  });
+
+  btnShareLink.addEventListener("click", async () => {
+    const link = getRoomUrl();
     if (navigator.share) {
       try {
-        await navigator.share(shareData);
+        await navigator.share({
+          title: "KRD Drift Online — Kapışalım!",
+          text: "Gel aynı pistte yan yana drift atalım! Oda kodu: " + net.roomCode,
+          url: link,
+        });
         return;
       } catch {}
     }
     try {
-      await navigator.clipboard.writeText(url);
-      showToast("Davet linki kopyalandı! WhatsApp'tan atabilirsin.");
+      await navigator.clipboard.writeText(link);
+      showToast("Link kopyalandı, WhatsApp'tan yapıştır!");
     } catch {
-      prompt("Linki kopyala:", url);
+      showToast("Oda Kodu: " + net.roomCode);
     }
-  };
+  });
 
-  $("btnHudExit").onclick = () => {
-    g.active = false;
-    if (gameType === "online") {
-      returnToOnlineLobby();
+  btnStartOnline.addEventListener("click", () => {
+    if (!net.isHost || !net.opponent) return;
+    audio.ensure();
+    net.sendEvent("start", { mode: selectedMode, track: selectedTrackId });
+    startRace(true);
+  });
+
+  btnHudMute.addEventListener("click", () => {
+    audio.setMuted(!audio.muted);
+    btnHudMute.textContent = audio.muted ? "🔇" : "🔊";
+    if (!audio.muted && phase === "playing") {
+      audio.startEngine();
+    }
+  });
+
+  btnHudExit.addEventListener("click", () => {
+    stopRaceToMenu();
+  });
+
+  btnHorn.addEventListener("click", () => {
+    audio.playHorn();
+    if (player) {
+      hornWaves.push({ x: player.x, y: player.y, r: 16, alpha: 0.9 });
+      addCallout(player.x, player.y - 34, "BEEP!", "#e0a44f");
+    }
+    if (isOnline) net.sendEvent("horn");
+  });
+
+  emoteBar.querySelectorAll(".emote-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const em = btn.dataset.emote;
+      if (player) addCallout(player.x, player.y - 42, em, "#ffffff", 24);
+      if (isOnline) net.sendEvent("emote", { emote: em });
+    });
+  });
+
+  btnRematch.addEventListener("click", () => {
+    resultOverlay.classList.add("hidden");
+    if (isOnline) {
+      net.sendEvent("rematch");
+      startRace(true);
     } else {
-      showScreen("menu");
+      startRace(false);
     }
-  };
+  });
 
-  $("btnResultPrimary").onclick = () => {
-    if (gameType === "online") {
-      net.sendEvent("REMATCH", {});
-      returnToOnlineLobby();
-    } else {
-      startSolo();
-    }
-  };
+  btnBackMenu.addEventListener("click", () => {
+    stopRaceToMenu();
+  });
 
-  $("btnResultSecondary").onclick = () => showScreen("garage");
-  $("btnResultMenu").onclick = () => {
-    if (gameType === "online") {
-      net.leave();
-      currentRoomCode = null;
-    }
-    showScreen("menu");
-  };
-
-  // ===================== AUTO-JOIN FROM ?oda=XXXX =====================
-  refreshMenu();
-  const params = new URLSearchParams(window.location.search);
-  const invitedCode = KRDNet.normalizeCode(params.get("oda") || params.get("room") || "");
-  if (invitedCode.length >= 3) {
-    $("roomCodeInput").value = invitedCode;
-    showScreen("online");
-    enterOnlineRoom(invitedCode, false);
-  } else {
-    showScreen("menu");
+  // ===================== TOUCH & KEYBOARD CONTROLS =====================
+  // Slide-friendly steering cluster for portrait thumb control
+  let steerPointerId = null;
+  function updateSteerFromPoint(clientX) {
+    const rectL = btnSteerLeft.getBoundingClientRect();
+    const rectR = btnSteerRight.getBoundingClientRect();
+    const mid = (rectL.right + rectR.left) / 2;
+    const isLeft = clientX < mid;
+    input.left = isLeft;
+    input.right = !isLeft;
+    btnSteerLeft.classList.toggle("pressed", input.left);
+    btnSteerRight.classList.toggle("pressed", input.right);
   }
 
-  requestAnimationFrame(loop);
+  steerCluster.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    steerPointerId = e.pointerId;
+    steerCluster.setPointerCapture?.(e.pointerId);
+    updateSteerFromPoint(e.clientX);
+  });
+  steerCluster.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== steerPointerId) return;
+    updateSteerFromPoint(e.clientX);
+  });
+  function clearSteer(e) {
+    if (e.pointerId !== steerPointerId) return;
+    steerPointerId = null;
+    input.left = false;
+    input.right = false;
+    btnSteerLeft.classList.remove("pressed");
+    btnSteerRight.classList.remove("pressed");
+  }
+  steerCluster.addEventListener("pointerup", clearSteer);
+  steerCluster.addEventListener("pointercancel", clearSteer);
+
+  function bindHoldBtn(el, key) {
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      input[key] = true;
+      el.classList.add("pressed");
+      el.setPointerCapture?.(e.pointerId);
+    });
+    const up = () => {
+      input[key] = false;
+      el.classList.remove("pressed");
+    };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+    el.addEventListener("lostpointercapture", up);
+  }
+  bindHoldBtn(btnDrift, "drift");
+  bindHoldBtn(btnNitro, "nitro");
+
+  // Optional gentle drag-steer on upper canvas
+  let dragId = null;
+  let dragStartX = 0;
+  canvas.addEventListener("pointerdown", (e) => {
+    if (phase !== "playing") return;
+    if (e.clientY > viewH - 130) return;
+    dragId = e.pointerId;
+    dragStartX = e.clientX;
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== dragId) return;
+    const dx = e.clientX - dragStartX;
+    input.dragSteer = Math.max(-1, Math.min(1, dx / 70));
+  });
+  const endDrag = (e) => {
+    if (e.pointerId !== dragId) return;
+    dragId = null;
+    input.dragSteer = 0;
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+
+  window.addEventListener("keydown", (e) => {
+    if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") input.right = true;
+    if (e.code === "Space") {
+      input.drift = true;
+      if (phase === "playing") e.preventDefault();
+    }
+    if (e.code === "ArrowDown" || e.code === "KeyS") input.brake = true;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") input.nitro = true;
+    if (e.code === "KeyH" && phase === "playing") btnHorn.click();
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.code === "ArrowLeft" || e.code === "KeyA") input.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") input.right = false;
+    if (e.code === "Space") input.drift = false;
+    if (e.code === "ArrowDown" || e.code === "KeyS") input.brake = false;
+    if (e.code === "ShiftLeft" || e.code === "ShiftRight") input.nitro = false;
+  });
+
+  // ===================== CAR STATE & PHYSICS =====================
+  function createCarState(carId, colorId, name, isMe, laneOffset = 0) {
+    const startNode = currentTrack.nodes[0];
+    const startAngle = Math.atan2(startNode.ty, startNode.tx);
+    return {
+      carId,
+      colorId,
+      name,
+      isMe,
+      x: startNode.x + startNode.nx * laneOffset,
+      y: startNode.y + startNode.ny * laneOffset,
+      vx: 0,
+      vy: 0,
+      angle: startAngle,
+      steerAngle: 0,
+      speed: 0,
+      slipAngle: 0,
+      drifting: false,
+      driftTime: 0,
+      driftGrace: 0,
+      activeDrift: 0,
+      combo: 1,
+      totalScore: 0,
+      bestDrift: 0,
+      apexCount: 0,
+      nitro: 100,
+      nitroActive: false,
+      nodeIdx: 0,
+      lap: 1,
+      furthestIdx: 0,
+      finished: false,
+      finishTime: 0,
+      prevRearL: null,
+      prevRearR: null,
+      bumpCooldown: 0,
+    };
+  }
+
+  function addCallout(x, y, text, color = "#e0a44f", size = 15) {
+    callouts.push({ x, y, text, color, size, life: 1.0 });
+  }
+
+  function emitSmoke(x, y, vx, vy, count = 1) {
+    for (let i = 0; i < count; i++) {
+      if (smokePuffs.length > 160) smokePuffs.shift();
+      smokePuffs.push({
+        x: x + (Math.random() - 0.5) * 8,
+        y: y + (Math.random() - 0.5) * 8,
+        vx: vx * 0.15 + (Math.random() - 0.5) * 24,
+        vy: vy * 0.15 + (Math.random() - 0.5) * 24,
+        r: 6 + Math.random() * 6,
+        alpha: 0.42,
+      });
+    }
+  }
+
+  function addSkid(x1, y1, x2, y2) {
+    if (skidMarks.length >= 440) skidMarks.shift();
+    skidMarks.push({ x1, y1, x2, y2, alpha: 0.45 });
+  }
+
+  function getRearTirePositions(car) {
+    const spec = getCarSpec(car.carId);
+    const cos = Math.cos(car.angle);
+    const sin = Math.sin(car.angle);
+    const back = -spec.length * 0.34;
+    const halfW = spec.width * 0.42;
+    return {
+      l: {
+        x: car.x + cos * back - sin * halfW,
+        y: car.y + sin * back + cos * halfW,
+      },
+      r: {
+        x: car.x + cos * back + sin * halfW,
+        y: car.y + sin * back - cos * halfW,
+      },
+    };
+  }
+
+  function updateCarPhysics(car, dt) {
+    const spec = getCarSpec(car.carId);
+    const steerRaw = (input.right ? 1 : 0) - (input.left ? 1 : 0) + input.dragSteer;
+    const steer = Math.max(-1, Math.min(1, steerRaw));
+    car.steerAngle += (steer * 0.55 - car.steerAngle) * Math.min(1, dt * 14);
+
+    // Nitro
+    car.nitroActive = input.nitro && car.nitro > 4 && !input.brake;
+    if (car.nitroActive) {
+      car.nitro = Math.max(0, car.nitro - dt * 36);
+    } else {
+      car.nitro = Math.min(100, car.nitro + dt * (car.drifting ? 15 : 5));
+    }
+
+    const fx = Math.cos(car.angle);
+    const fy = Math.sin(car.angle);
+    const rx = -fy;
+    const ry = fx;
+
+    let vFwd = car.vx * fx + car.vy * fy;
+    let vLat = car.vx * rx + car.vy * ry;
+
+    // Auto-throttle unless holding brake
+    const maxSpd = spec.maxSpeed + (car.nitroActive ? spec.nitroBoost : 0);
+    if (input.brake) {
+      vFwd -= spec.accel * 1.1 * dt;
+      if (vFwd < -90) vFwd = -90;
+    } else {
+      const accelBoost = car.nitroActive ? 1.55 : 1.0;
+      const driftDrag = input.drift ? 0.88 : 1.0;
+      if (vFwd < maxSpd * driftDrag) {
+        vFwd += spec.accel * accelBoost * dt;
+      } else {
+        vFwd += (maxSpd * driftDrag - vFwd) * Math.min(1, dt * 3.0);
+      }
+    }
+
+    // Steering yaw rate — extra snappy when initiating/holding drift
+    const speedFactor = Math.min(1, Math.abs(vFwd) / 140);
+    const driftYawMult = input.drift ? 1.32 : (car.drifting ? 1.12 : 1.0);
+    const dirSign = vFwd >= -5 ? 1 : -1;
+    let yawDelta = steer * spec.steerRate * driftYawMult * speedFactor * dirSign * dt;
+
+    // Gentle counter-steer assist to prevent frustrating spin-outs while holding long drifts
+    const slipNow = Math.atan2(vLat, Math.max(60, Math.abs(vFwd)));
+    if (Math.abs(slipNow) > 0.72) {
+      yawDelta += (slipNow > 0 ? 1 : -1) * 1.4 * dt;
+    }
+    car.angle = normAngle(car.angle + yawDelta);
+
+    // Recompute basis after yaw for smooth velocity transfer into lateral slide
+    const nfx = Math.cos(car.angle);
+    const nfy = Math.sin(car.angle);
+    const nrx = -nfy;
+    const nry = nfx;
+
+    // Blend existing world velocity into new heading
+    const worldVx = fx * vFwd + rx * vLat;
+    const worldVy = fy * vFwd + ry * vLat;
+    let newFwd = worldVx * nfx + worldVy * nfy;
+    let newLat = worldVx * nrx + worldVy * nry;
+
+    // Lateral grip: loose during handbrake or active slide, planted on straights
+    let latGrip = 6.0;
+    if (input.drift) {
+      latGrip = spec.driftGrip;
+      // Subtle kick-out when pressing drift while turning
+      if (Math.abs(steer) > 0.15 && Math.abs(newFwd) > 130) {
+        newLat -= steer * 135 * dt;
+      }
+    } else if (Math.abs(newLat) > 65) {
+      latGrip = spec.driftGrip + 1.15;
+    }
+
+    newLat *= Math.exp(-latGrip * dt);
+    newFwd *= Math.exp(-0.22 * dt);
+
+    car.vx = nfx * newFwd + nrx * newLat;
+    car.vy = nfy * newFwd + nry * newLat;
+    car.x += car.vx * dt;
+    car.y += car.vy * dt;
+    car.speed = Math.hypot(car.vx, car.vy);
+
+    // Slip angle
+    if (car.speed > 55) {
+      const velAng = Math.atan2(car.vy, car.vx);
+      car.slipAngle = normAngle(car.angle - velAng);
+    } else {
+      car.slipAngle = 0;
+    }
+
+    // Track boundary & lap tracking
+    if (car.bumpCooldown > 0) car.bumpCooldown -= dt;
+    const closest = findClosestNode(currentTrack, car.x, car.y, car.nodeIdx);
+    const prevIdx = car.nodeIdx;
+    car.nodeIdx = closest.idx;
+
+    const totalNodes = currentTrack.nodes.length;
+    if (closest.idx > car.furthestIdx && closest.idx - car.furthestIdx < totalNodes * 0.45) {
+      car.furthestIdx = closest.idx;
+    }
+    // Detect lap completion (crossing from last 15% to first 15%)
+    if (prevIdx > totalNodes * 0.85 && closest.idx < totalNodes * 0.15 && car.furthestIdx > totalNodes * 0.75) {
+      car.lap++;
+      car.furthestIdx = closest.idx;
+      audio.playLap();
+      addCallout(car.x, car.y - 38, "TUR " + car.lap + "!", "#4eb89e", 18);
+      if (raceMode === "laps" && car.lap > TARGET_LAPS) {
+        car.finished = true;
+        car.finishTime = raceElapsed;
+      }
+    }
+
+    const hw = currentTrack.halfWidth;
+    if (closest.dist > hw) {
+      // Soft curb drag
+      car.vx *= Math.exp(-1.5 * dt);
+      car.vy *= Math.exp(-1.5 * dt);
+    }
+    const maxDist = hw + 22;
+    if (closest.dist > maxDist) {
+      // Gentle elastic barrier bounce back onto track
+      const nd = closest.node;
+      const toCarX = car.x - nd.x;
+      const toCarY = car.y - nd.y;
+      const d = Math.hypot(toCarX, toCarY) || 1;
+      const ux = toCarX / d;
+      const uy = toCarY / d;
+      car.x = nd.x + ux * maxDist;
+      car.y = nd.y + uy * maxDist;
+
+      const outVel = car.vx * ux + car.vy * uy;
+      if (outVel > 0) {
+        car.vx -= ux * outVel * 1.35;
+        car.vy -= uy * outVel * 1.35;
+        car.vx *= 0.78;
+        car.vy *= 0.78;
+
+        if (outVel > 95 && car.bumpCooldown <= 0) {
+          car.bumpCooldown = 0.55;
+          audio.playBump();
+          if (car.activeDrift > 70) {
+            car.activeDrift = 0;
+            car.combo = 1;
+            car.driftTime = 0;
+            addCallout(car.x, car.y - 30, "BARİYER", "#d46a5a", 14);
+          }
+        }
+      }
+    }
+
+    // Drift scoring & combos
+    const absSlip = Math.abs(car.slipAngle);
+    const isSliding = car.speed > 115 && absSlip > 0.27;
+    if (isSliding) {
+      car.drifting = true;
+      car.driftGrace = 0.68;
+      car.driftTime += dt;
+      const ptsGain = absSlip * car.speed * 0.16 * dt;
+      car.activeDrift += ptsGain;
+      if (car.driftTime > 8.2) car.combo = 5;
+      else if (car.driftTime > 5.5) car.combo = 4;
+      else if (car.driftTime > 3.2) car.combo = 3;
+      else if (car.driftTime > 1.4) car.combo = 2;
+      else car.combo = 1;
+
+      // Apex clipping bonus
+      for (const ap of currentTrack.apexes) {
+        if (ap.cooldown > 0) continue;
+        if (Math.hypot(car.x - ap.x, car.y - ap.y) < 58) {
+          ap.cooldown = 5.0;
+          car.activeDrift += 150;
+          car.apexCount++;
+          audio.playApex();
+          addCallout(ap.x, ap.y - 24, "+APEX! +150", "#4eb89e", 15);
+        }
+      }
+    } else {
+      car.drifting = false;
+      if (car.driftGrace > 0) {
+        car.driftGrace -= dt;
+      } else if (car.activeDrift > 0) {
+        const banked = Math.round(car.activeDrift * car.combo);
+        if (banked >= 25) {
+          car.totalScore += banked;
+          if (banked > car.bestDrift) car.bestDrift = banked;
+          car.nitro = Math.min(100, car.nitro + Math.min(28, banked / 45));
+          audio.playBank(car.combo);
+          addCallout(car.x, car.y - 36, "+" + formatScore(banked), "#e0a44f", 17);
+        }
+        car.activeDrift = 0;
+        car.combo = 1;
+        car.driftTime = 0;
+      }
+    }
+
+    // Skid marks & tire smoke
+    const rear = getRearTirePositions(car);
+    if (car.drifting || (input.drift && car.speed > 100)) {
+      if (car.prevRearL && car.prevRearR) {
+        addSkid(car.prevRearL.x, car.prevRearL.y, rear.l.x, rear.l.y);
+        addSkid(car.prevRearR.x, car.prevRearR.y, rear.r.x, rear.r.y);
+      }
+      if (Math.random() < 0.72) {
+        emitSmoke(rear.l.x, rear.l.y, car.vx, car.vy, 1);
+        emitSmoke(rear.r.x, rear.r.y, car.vx, car.vy, 1);
+      }
+    }
+    car.prevRearL = rear.l;
+    car.prevRearR = rear.r;
+
+    // Engine + tire screech audio
+    const driftInt = isSliding ? Math.min(1, (absSlip - 0.22) / 0.75) : 0;
+    audio.updateEngine(car.speed / spec.maxSpeed, driftInt, car.nitroActive);
+  }
+
+  function updateOpponentInterpolation(dt) {
+    if (!opp || !oppTarget) return;
+    const t = Math.min(1, dt * 13);
+    opp.x += (oppTarget.x - opp.x) * t;
+    opp.y += (oppTarget.y - opp.y) * t;
+    opp.angle = lerpAngle(opp.angle, oppTarget.angle, t);
+    opp.vx = oppTarget.vx;
+    opp.vy = oppTarget.vy;
+    opp.drifting = oppTarget.drifting;
+    opp.nitroActive = oppTarget.nitroActive;
+    opp.totalScore = oppTarget.totalScore;
+    opp.activeDrift = oppTarget.activeDrift;
+    opp.combo = oppTarget.combo;
+    opp.lap = oppTarget.lap;
+    opp.finished = oppTarget.finished;
+    opp.carId = oppTarget.carId;
+    opp.colorId = oppTarget.colorId;
+    opp.name = oppTarget.name;
+
+    const rear = getRearTirePositions(opp);
+    if (opp.drifting) {
+      if (opp.prevRearL && opp.prevRearR) {
+        addSkid(opp.prevRearL.x, opp.prevRearL.y, rear.l.x, rear.l.y);
+        addSkid(opp.prevRearR.x, opp.prevRearR.y, rear.r.x, rear.r.y);
+      }
+      if (Math.random() < 0.55) {
+        emitSmoke(rear.l.x, rear.l.y, opp.vx, opp.vy, 1);
+        emitSmoke(rear.r.x, rear.r.y, opp.vx, opp.vy, 1);
+      }
+    }
+    opp.prevRearL = rear.l;
+    opp.prevRearR = rear.r;
+  }
+
+  // ===================== RACE LIFECYCLE =====================
+  let countdownTimer = null;
+
+  function startRace(onlineMode) {
+    isOnline = !!onlineMode;
+    raceMode = selectedMode;
+    currentTrack = TRACKS[selectedTrackId];
+    currentTrack.apexes.forEach((a) => (a.cooldown = 0));
+
+    skidMarks.length = 0;
+    smokePuffs.length = 0;
+    callouts.length = 0;
+    hornWaves.length = 0;
+    raceTimer = 60.0;
+    raceElapsed = 0;
+    oppTarget = null;
+
+    const myLane = isOnline ? (net.isHost ? -28 : 28) : 0;
+    player = createCarState(selectedCarId, selectedColorId, getPlayerName(), true, myLane);
+
+    if (isOnline && net.opponent) {
+      const oppLane = net.isHost ? 28 : -28;
+      opp = createCarState(
+        net.opponent.car || "r34",
+        net.opponent.color || "terracotta",
+        net.opponent.name || "Kardeşin",
+        false,
+        oppLane
+      );
+    } else {
+      opp = null;
+    }
+
+    cam.x = player.x;
+    cam.y = player.y;
+
+    menuOverlay.classList.add("hidden");
+    lobbyOverlay.classList.add("hidden");
+    resultOverlay.classList.add("hidden");
+    hideVideoOverlay(false);
+    hud.classList.remove("hidden");
+
+    hudTrack.textContent = currentTrack.def.short;
+    hudTimerLabel.textContent = raceMode === "timed" ? "SÜRE" : "TUR";
+    btnHorn.classList.toggle("hidden", !isOnline);
+    emoteBar.classList.toggle("hidden", !isOnline);
+    hudOppBar.classList.toggle("hidden", !isOnline);
+
+    // 3-2-1 Countdown
+    phase = "countdown";
+    countdownOverlay.classList.remove("hidden");
+    let step = 3;
+    countdownNum.textContent = "3";
+    countdownSub.textContent = currentTrack.def.name.toUpperCase();
+    audio.playCountdown(false);
+
+    clearInterval(countdownTimer);
+    countdownTimer = setInterval(() => {
+      step--;
+      if (step > 0) {
+        countdownNum.textContent = String(step);
+        audio.playCountdown(false);
+      } else if (step === 0) {
+        countdownNum.textContent = "BAŞLA!";
+        countdownSub.textContent = "DRİFT ZAMANI";
+        audio.playCountdown(true);
+        phase = "playing";
+        if (!audio.muted) audio.startEngine();
+      } else {
+        clearInterval(countdownTimer);
+        countdownOverlay.classList.add("hidden");
+      }
+    }, 780);
+  }
+
+  function finishRace() {
+    if (phase === "video" || phase === "result") return;
+    // Bank any remaining active drift
+    if (player && player.activeDrift > 0) {
+      const banked = Math.round(player.activeDrift * player.combo);
+      player.totalScore += banked;
+      if (banked > player.bestDrift) player.bestDrift = banked;
+      player.activeDrift = 0;
+    }
+
+    // Silence engine & tire audio immediately
+    audio.stopEngine();
+
+    if (isOnline) {
+      net.sendEvent("finish", {
+        score: Math.round(player.totalScore),
+        bestDrift: Math.round(player.bestDrift),
+        time: raceElapsed,
+      });
+    }
+
+    // Save personal best in solo
+    const pbKey = "krd_drift_pb_" + selectedTrackId + "_" + raceMode;
+    const prevPb = Number(localStorage.getItem(pbKey) || 0);
+    const isNewRecord = player.totalScore > prevPb;
+    if (isNewRecord) {
+      localStorage.setItem(pbKey, String(Math.round(player.totalScore)));
+    }
+
+    pendingResultPayload = {
+      isOnline,
+      myScore: Math.round(player.totalScore),
+      myBest: Math.round(player.bestDrift),
+      myApex: player.apexCount,
+      myTime: raceElapsed,
+      oppScore: opp ? Math.round(opp.totalScore) : 0,
+      oppName: opp ? opp.name : "Kardeşin",
+      isNewRecord,
+      pb: Math.max(prevPb, Math.round(player.totalScore)),
+    };
+
+    hud.classList.add("hidden");
+    showEndVideoOverlay();
+  }
+
+  // ===================== END-SCREEN VIDEO OVERLAY =====================
+  function showEndVideoOverlay() {
+    phase = "video";
+    videoOverlay.classList.remove("hidden");
+    btnUnmuteVideo.classList.add("hidden");
+    videoProgressFill.style.width = "0%";
+
+    gameoverVideo.pause();
+    gameoverVideo.currentTime = 0;
+    gameoverVideo.muted = false;
+
+    const finishVideo = () => {
+      if (phase !== "video") return;
+      hideVideoOverlay(true);
+    };
+
+    gameoverVideo.onended = finishVideo;
+
+    clearTimeout(videoSafetyTimer);
+    videoSafetyTimer = setTimeout(finishVideo, 6200);
+
+    const p = gameoverVideo.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {
+        // Mobile autoplay blocked unmuted play -> fallback to muted + "Sesi Aç" button
+        gameoverVideo.muted = true;
+        btnUnmuteVideo.classList.remove("hidden");
+        gameoverVideo.play().catch(() => {});
+      });
+    }
+
+    const tickProgress = () => {
+      if (phase !== "video") return;
+      const dur = gameoverVideo.duration || 5.5;
+      const pct = Math.min(100, (gameoverVideo.currentTime / dur) * 100);
+      videoProgressFill.style.width = pct.toFixed(1) + "%";
+      videoRafId = requestAnimationFrame(tickProgress);
+    };
+    cancelAnimationFrame(videoRafId);
+    videoRafId = requestAnimationFrame(tickProgress);
+  }
+
+  function hideVideoOverlay(revealResult) {
+    clearTimeout(videoSafetyTimer);
+    cancelAnimationFrame(videoRafId);
+    gameoverVideo.onended = null;
+    try {
+      gameoverVideo.pause();
+    } catch {}
+    videoOverlay.classList.add("hidden");
+    if (revealResult && pendingResultPayload) {
+      showResultScreen(pendingResultPayload);
+    }
+  }
+
+  btnSkipVideo.addEventListener("click", () => {
+    hideVideoOverlay(true);
+  });
+
+  btnUnmuteVideo.addEventListener("click", () => {
+    gameoverVideo.muted = false;
+    btnUnmuteVideo.classList.add("hidden");
+    gameoverVideo.play().catch(() => {});
+  });
+
+  function showResultScreen(r) {
+    phase = "result";
+    resultOverlay.classList.remove("hidden");
+
+    if (r.isOnline) {
+      const won = r.myScore >= r.oppScore;
+      resultBadge.textContent = won ? "KAZANDIN!" : "RÖVANŞ ZAMANI";
+      resultTitle.textContent = won ? "Pist Senin!" : r.oppName + " Önde Bitirdi";
+      resultSub.textContent =
+        getPlayerName() + " " + formatScore(r.myScore) + " — " + formatScore(r.oppScore) + " " + r.oppName;
+      btnRematch.textContent = "Tekrar Kapış";
+      resultStats.innerHTML =
+        '<div class="stat-box"><div class="stat-box-label">SENİN SKORUN</div><div class="stat-box-val">' + formatScore(r.myScore) + '</div></div>' +
+        '<div class="stat-box"><div class="stat-box-label">' + r.oppName.toUpperCase() + '</div><div class="stat-box-val">' + formatScore(r.oppScore) + '</div></div>' +
+        '<div class="stat-box"><div class="stat-box-label">EN İYİ DRİFT</div><div class="stat-box-val">' + formatScore(r.myBest) + '</div></div>' +
+        '<div class="stat-box"><div class="stat-box-label">APEX VURUŞU</div><div class="stat-box-val">' + r.myApex + '</div></div>';
+    } else {
+      resultBadge.textContent = r.isNewRecord ? "YENİ REKOR!" : "DRİFT TAMAMLANDI";
+      resultTitle.textContent = formatScore(r.myScore) + " Puan";
+      resultSub.textContent = currentTrack.def.name + " · En iyi rekorun: " + formatScore(r.pb);
+      btnRematch.textContent = "Tekrar Drift At";
+      resultStats.innerHTML =
+        '<div class="stat-box"><div class="stat-box-label">TOPLAM SKOR</div><div class="stat-box-val">' + formatScore(r.myScore) + '</div></div>' +
+        '<div class="stat-box"><div class="stat-box-label">EN İYİ DRİFT</div><div class="stat-box-val">' + formatScore(r.myBest) + '</div></div>' +
+        '<div class="stat-box"><div class="stat-box-label">APEX BONUSU</div><div class="stat-box-val">' + r.myApex + '</div></div>' +
+        '<div class="stat-box"><div class="stat-box-label">SÜRE</div><div class="stat-box-val">' + r.myTime.toFixed(1) + 's</div></div>';
+    }
+  }
+
+  function stopRaceToMenu() {
+    clearInterval(countdownTimer);
+    audio.stopEngine();
+    hideVideoOverlay(false);
+    hud.classList.add("hidden");
+    countdownOverlay.classList.add("hidden");
+    resultOverlay.classList.add("hidden");
+    if (isOnline) {
+      lobbyOverlay.classList.remove("hidden");
+      phase = "lobby";
+    } else {
+      menuOverlay.classList.remove("hidden");
+      phase = "menu";
+    }
+  }
+
+  // ===================== RENDERING (CALM MATTE, ZERO BLUR) =====================
+  function drawBackgroundGrid() {
+    ctx.fillStyle = "#1d2624"; // Calm muted sage-slate infield
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Subtle matte contour grid
+    const step = 120;
+    const startX = -((cam.x * cam.zoom) % (step * cam.zoom));
+    const startY = -((cam.y * cam.zoom) % (step * cam.zoom));
+    ctx.strokeStyle = "#222d2a";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = startX - step; x < viewW + step; x += step * cam.zoom) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, viewH);
+    }
+    for (let y = startY - step; y < viewH + step; y += step * cam.zoom) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(viewW, y);
+    }
+    ctx.stroke();
+  }
+
+  function drawTrackWorld(track) {
+    const nodes = track.nodes;
+    const hw = track.halfWidth;
+
+    // 1. Gravel runoff shoulder
+    ctx.beginPath();
+    nodes.forEach((n, i) => (i === 0 ? ctx.moveTo(n.x, n.y) : ctx.lineTo(n.x, n.y)));
+    ctx.closePath();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#2c3136";
+    ctx.lineWidth = (hw + 24) * 2;
+    ctx.stroke();
+
+    // 2. Matte slate asphalt
+    ctx.strokeStyle = "#262b34";
+    ctx.lineWidth = hw * 2;
+    ctx.stroke();
+
+    // 3. Subtle darker racing line wear
+    ctx.strokeStyle = "#222730";
+    ctx.lineWidth = hw * 1.15;
+    ctx.stroke();
+
+    // 4. Calm dashed centerline
+    ctx.save();
+    ctx.setLineDash([22, 26]);
+    ctx.strokeStyle = "#3c4554";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+
+    // 5. Matte terracotta & off-white apex curbs on curves
+    for (let i = 0; i < nodes.length; i += 2) {
+      const n1 = nodes[i];
+      const n2 = nodes[(i + 2) % nodes.length];
+      if (Math.abs(n1.curv) < 0.025) continue;
+      const side = n1.curv > 0 ? 1 : -1;
+      const isRed = Math.floor(i / 2) % 2 === 0;
+      ctx.strokeStyle = isRed ? "#b85c4f" : "#d5d9e0";
+      ctx.lineWidth = 8;
+      ctx.beginPath();
+      ctx.moveTo(n1.x + n1.nx * side * (hw - 2), n1.y + n1.ny * side * (hw - 2));
+      ctx.lineTo(n2.x + n2.nx * side * (hw - 2), n2.y + n2.ny * side * (hw - 2));
+      ctx.stroke();
+    }
+
+    // 6. Apex target markers
+    for (const ap of track.apexes) {
+      ctx.beginPath();
+      ctx.arc(ap.x, ap.y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = ap.cooldown > 0 ? "rgba(78, 184, 158, 0.2)" : "rgba(224, 164, 79, 0.22)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = ap.cooldown > 0 ? "#4eb89e" : "#e0a44f";
+      ctx.stroke();
+    }
+
+    // 7. Start / Finish line (crisp checkered band)
+    const s0 = nodes[0];
+    ctx.save();
+    ctx.translate(s0.x, s0.y);
+    ctx.rotate(Math.atan2(s0.ty, s0.tx));
+    const sq = 16;
+    const rows = Math.floor((hw * 2) / sq);
+    for (let r = 0; r < rows; r++) {
+      const y = -hw + r * sq;
+      ctx.fillStyle = r % 2 === 0 ? "#dce0e8" : "#222730";
+      ctx.fillRect(-sq, y, sq, sq);
+      ctx.fillStyle = r % 2 === 1 ? "#dce0e8" : "#222730";
+      ctx.fillRect(0, y, sq, sq);
+    }
+    // Subtle BYC painted mark on start straight
+    ctx.fillStyle = "rgba(220, 224, 232, 0.22)";
+    ctx.font = "800 18px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("KRD DRİFT · BY BYC", -95, 6);
+    ctx.restore();
+
+    // 8. Outer tire barriers
+    ctx.fillStyle = "#191d23";
+    ctx.strokeStyle = "#3a424f";
+    ctx.lineWidth = 2;
+    for (const b of track.barriers) {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 9. Warm soft matte trackside lamps (zero blur!)
+    for (const l of track.lamps) {
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 38, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(226, 184, 118, 0.06)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 16, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(226, 184, 118, 0.12)";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(l.x, l.y, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#e8c88e";
+      ctx.fill();
+    }
+  }
+
+  function drawSkidMarks() {
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = "round";
+    for (const s of skidMarks) {
+      ctx.strokeStyle = "rgba(14, 17, 22, " + s.alpha.toFixed(3) + ")";
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.lineTo(s.x2, s.y2);
+      ctx.stroke();
+    }
+  }
+
+  function drawSmoke() {
+    for (const p of smokePuffs) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(216, 222, 232, " + p.alpha.toFixed(3) + ")";
+      ctx.fill();
+    }
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function drawCar(car) {
+    const spec = getCarSpec(car.carId);
+    const col = getColorSpec(car.colorId);
+    const L = spec.length;
+    const W = spec.width;
+
+    ctx.save();
+    ctx.translate(car.x, car.y);
+    ctx.rotate(car.angle);
+
+    // 1. Soft offset ground shadow (clean matte shadow)
+    ctx.fillStyle = "rgba(10, 12, 16, 0.42)";
+    roundRectPath(-L / 2 + 4, -W / 2 + 5, L, W, 7);
+    ctx.fill();
+
+    // 2. Warm headlight cones
+    ctx.fillStyle = "rgba(236, 214, 166, 0.11)";
+    ctx.beginPath();
+    ctx.moveTo(L / 2 - 2, -W * 0.34);
+    ctx.lineTo(L / 2 + 88, -W * 1.15);
+    ctx.lineTo(L / 2 + 88, W * 1.15);
+    ctx.lineTo(L / 2 - 2, W * 0.34);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Nitro exhaust flame
+    if (car.nitroActive) {
+      ctx.fillStyle = "#4eb89e";
+      ctx.beginPath();
+      ctx.moveTo(-L / 2, -6);
+      ctx.lineTo(-L / 2 - 24 - Math.random() * 10, 0);
+      ctx.lineTo(-L / 2, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#e8c888";
+      ctx.beginPath();
+      ctx.moveTo(-L / 2, -3);
+      ctx.lineTo(-L / 2 - 13, 0);
+      ctx.lineTo(-L / 2, 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 4. Wheels (front wheels steer!)
+    ctx.fillStyle = "#14171c";
+    const wheelL = 11, wheelW = 5;
+    // Rear wheels
+    ctx.fillRect(-L * 0.36, -W / 2 - 2, wheelL, wheelW);
+    ctx.fillRect(-L * 0.36, W / 2 - 3, wheelL, wheelW);
+    // Front wheels
+    [-1, 1].forEach((side) => {
+      ctx.save();
+      ctx.translate(L * 0.28, side * (W / 2 - 0.5));
+      ctx.rotate(car.steerAngle || 0);
+      ctx.fillRect(-wheelL / 2, -wheelW / 2, wheelL, wheelW);
+      ctx.restore();
+    });
+
+    // 5. Car body
+    ctx.fillStyle = col.hex;
+    ctx.strokeStyle = "#181d24";
+    ctx.lineWidth = 1.6;
+    if (car.carId === "f1") {
+      // Proto F1 silhouette
+      roundRectPath(-L / 2 + 4, -W * 0.34, L - 8, W * 0.68, 6);
+      ctx.fill();
+      ctx.stroke();
+      // Front & rear wings
+      ctx.fillStyle = col.accent;
+      ctx.fillRect(L / 2 - 6, -W * 0.52, 6, W * 1.04);
+      ctx.fillRect(-L / 2, -W * 0.52, 7, W * 1.04);
+      // Cockpit
+      ctx.fillStyle = "#1b212b";
+      roundRectPath(-8, -5.5, 16, 11, 5);
+      ctx.fill();
+    } else {
+      roundRectPath(-L / 2, -W / 2, L, W, car.carId === "doblo" ? 5 : 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Cabin / Windshield
+      ctx.fillStyle = "#1c232e";
+      if (car.carId === "doblo") {
+        roundRectPath(-L * 0.4, -W * 0.38, L * 0.68, W * 0.76, 4);
+      } else {
+        roundRectPath(-L * 0.26, -W * 0.36, L * 0.48, W * 0.72, 5);
+      }
+      ctx.fill();
+
+      // Roof highlight
+      ctx.fillStyle = col.accent;
+      if (car.carId === "doblo") {
+        roundRectPath(-L * 0.36, -W * 0.3, L * 0.46, W * 0.6, 3);
+      } else {
+        roundRectPath(-L * 0.18, -W * 0.27, L * 0.28, W * 0.54, 3);
+      }
+      ctx.fill();
+
+      // Rear wing for R34 / GT3
+      if (car.carId === "r34" || car.carId === "gt3") {
+        ctx.fillStyle = "#1a1f28";
+        ctx.fillRect(-L / 2 + 1, -W * 0.46, 5, W * 0.92);
+      }
+    }
+
+    // Headlights & Taillights
+    ctx.fillStyle = "#f2dfb8";
+    ctx.fillRect(L / 2 - 3, -W * 0.36, 3, 5);
+    ctx.fillRect(L / 2 - 3, W * 0.36 - 5, 3, 5);
+    ctx.fillStyle = car.drifting ? "#e06454" : "#8f3c33";
+    ctx.fillRect(-L / 2, -W * 0.36, 2.5, 5);
+    ctx.fillRect(-L / 2, W * 0.36 - 5, 2.5, 5);
+
+    ctx.restore();
+
+    // Opponent name tag & live drift badge
+    if (!car.isMe) {
+      ctx.save();
+      ctx.font = "700 12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(24, 28, 34, 0.85)";
+      const label = car.name + (car.drifting ? " 💨" : "");
+      const tw = ctx.measureText(label).width + 12;
+      roundRectPath(car.x - tw / 2, car.y - 38, tw, 20, 6);
+      ctx.fill();
+      ctx.fillStyle = "#eef1f6";
+      ctx.fillText(label, car.x, car.y - 24);
+      ctx.restore();
+    }
+  }
+
+  function drawMinimap() {
+    if (phase !== "playing" && phase !== "countdown") return;
+    const size = Math.min(108, viewW * 0.25);
+    const pad = 12;
+    const mx = viewW - size - pad;
+    const my = viewH - size - 104;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(22, 27, 34, 0.88)";
+    ctx.strokeStyle = "#333d4b";
+    ctx.lineWidth = 1.2;
+    roundRectPath(mx, my, size, size, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    const b = currentTrack.bounds;
+    const spanX = (b.maxX - b.minX) || 1;
+    const spanY = (b.maxY - b.minY) || 1;
+    const scale = (size - 20) / Math.max(spanX, spanY);
+    const cx = mx + size / 2;
+    const cy = my + size / 2;
+    const midX = (b.minX + b.maxX) / 2;
+    const midY = (b.minY + b.maxY) / 2;
+
+    ctx.beginPath();
+    currentTrack.nodes.forEach((n, i) => {
+      const px = cx + (n.x - midX) * scale;
+      const py = cy + (n.y - midY) * scale;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = "#5c687a";
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    if (opp) {
+      ctx.beginPath();
+      ctx.arc(cx + (opp.x - midX) * scale, cy + (opp.y - midY) * scale, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#d46a5a";
+      ctx.fill();
+    }
+    if (player) {
+      ctx.beginPath();
+      ctx.arc(cx + (player.x - midX) * scale, cy + (player.y - midY) * scale, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#e0a44f";
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ===================== MAIN LOOP =====================
+  let lastTime = performance.now();
+
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    // Update apex cooldowns & particles
+    for (const ap of currentTrack.apexes) {
+      if (ap.cooldown > 0) ap.cooldown = Math.max(0, ap.cooldown - dt);
+    }
+    for (let i = skidMarks.length - 1; i >= 0; i--) {
+      skidMarks[i].alpha -= dt * 0.055;
+      if (skidMarks[i].alpha <= 0.01) skidMarks.splice(i, 1);
+    }
+    for (let i = smokePuffs.length - 1; i >= 0; i--) {
+      const p = smokePuffs[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.r += dt * 15;
+      p.alpha -= dt * 0.48;
+      if (p.alpha <= 0.01) smokePuffs.splice(i, 1);
+    }
+    for (let i = callouts.length - 1; i >= 0; i--) {
+      callouts[i].y -= dt * 34;
+      callouts[i].life -= dt * 0.95;
+      if (callouts[i].life <= 0) callouts.splice(i, 1);
+    }
+    for (let i = hornWaves.length - 1; i >= 0; i--) {
+      hornWaves[i].r += dt * 130;
+      hornWaves[i].alpha -= dt * 1.3;
+      if (hornWaves[i].alpha <= 0) hornWaves.splice(i, 1);
+    }
+
+    if (phase === "playing" && player) {
+      raceElapsed += dt;
+      updateCarPhysics(player, dt);
+      if (isOnline) {
+        updateOpponentInterpolation(dt);
+        if (now - lastNetSend >= 55) {
+          lastNetSend = now;
+          net.sendState({
+            x: Math.round(player.x * 10) / 10,
+            y: Math.round(player.y * 10) / 10,
+            a: Math.round(player.angle * 1000) / 1000,
+            vx: Math.round(player.vx),
+            vy: Math.round(player.vy),
+            dr: player.drifting ? 1 : 0,
+            ni: player.nitroActive ? 1 : 0,
+            sc: Math.round(player.totalScore),
+            ad: Math.round(player.activeDrift),
+            co: player.combo,
+            lap: player.lap,
+            fin: player.finished ? 1 : 0,
+            car: player.carId,
+            col: player.colorId,
+            name: player.name,
+          });
+        }
+      }
+
+      // Check race end
+      if (raceMode === "timed") {
+        raceTimer = Math.max(0, raceTimer - dt);
+        if (raceTimer <= 0) {
+          finishRace();
+        }
+      } else if (player.finished) {
+        finishRace();
+      }
+
+      // Smooth damped camera with subtle look-ahead
+      const lookX = player.x + player.vx * 0.22;
+      const lookY = player.y + player.vy * 0.22;
+      cam.x += (lookX - cam.x) * Math.min(1, dt * 5.5);
+      cam.y += (lookY - cam.y) * Math.min(1, dt * 5.5);
+      const baseZoom = Math.min(viewW, viewH) < 520 ? 0.82 : 0.96;
+      const targetZoom = baseZoom - Math.min(0.1, (player.speed / 650) * 0.08);
+      cam.zoom += (targetZoom - cam.zoom) * Math.min(1, dt * 3.5);
+
+      // Update HUD
+      hudSpeed.textContent = String(Math.round(player.speed * 0.36));
+      hudScore.textContent = formatScore(player.totalScore);
+      hudTimer.textContent =
+        raceMode === "timed"
+          ? raceTimer.toFixed(1)
+          : Math.min(player.lap, TARGET_LAPS) + "/" + TARGET_LAPS;
+      nitroBarFill.style.width = Math.round(player.nitro) + "%";
+
+      if (player.activeDrift >= 12) {
+        hudDriftLive.classList.remove("hidden");
+        hudDriftPts.textContent = "+" + formatScore(player.activeDrift);
+        hudDriftMult.textContent = "×" + player.combo;
+      } else {
+        hudDriftLive.classList.add("hidden");
+      }
+
+      if (isOnline && opp) {
+        hudOppText.textContent =
+          (opp.name || "KARDEŞ").toUpperCase() + ": " + formatScore(opp.totalScore);
+      }
+    } else if (phase === "countdown" && player) {
+      cam.x += (player.x - cam.x) * Math.min(1, dt * 6);
+      cam.y += (player.y - cam.y) * Math.min(1, dt * 6);
+      cam.zoom = Math.min(viewW, viewH) < 520 ? 0.84 : 0.98;
+    } else {
+      // Calm scenic track pan in menu / lobby
+      menuCamAngle += dt * 0.14;
+      const idx = Math.floor(((menuCamAngle % 1) * currentTrack.nodes.length + currentTrack.nodes.length) % currentTrack.nodes.length);
+      const nd = currentTrack.nodes[idx];
+      cam.x += (nd.x - cam.x) * Math.min(1, dt * 1.4);
+      cam.y += (nd.y - cam.y) * Math.min(1, dt * 1.4);
+      cam.zoom = 0.65;
+    }
+
+    // Draw world
+    drawBackgroundGrid();
+    ctx.save();
+    ctx.translate(viewW / 2, viewH / 2);
+    ctx.scale(cam.zoom, cam.zoom);
+    ctx.translate(-cam.x, -cam.y);
+
+    drawTrackWorld(currentTrack);
+    drawSkidMarks();
+    drawSmoke();
+
+    if (opp && (phase === "playing" || phase === "countdown")) {
+      drawCar(opp);
+    }
+    if (player && (phase === "playing" || phase === "countdown")) {
+      drawCar(player);
+    }
+
+    // Horn waves
+    for (const w of hornWaves) {
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(224, 164, 79, " + w.alpha.toFixed(2) + ")";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Floating callouts
+    for (const c of callouts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, c.life));
+      ctx.font = "800 " + c.size + "px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = c.color;
+      ctx.fillText(c.text, c.x, c.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+    drawMinimap();
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // ===================== AUTO-JOIN FROM ?oda=XXXX =====================
+  const urlParams = new URLSearchParams(window.location.search);
+  const autoRoom = window.KRDNet.normalizeCode(urlParams.get("oda"));
+  if (autoRoom.length >= 3) {
+    openRoom(autoRoom, false);
+  }
 })();
